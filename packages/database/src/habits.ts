@@ -15,7 +15,8 @@ function toRow(input: HabitInput) {
     target_unit: input.targetUnit ?? null,
     reminder_enabled: input.reminderEnabled,
     reminder_time: input.reminderEnabled ? (input.reminderTime ?? null) : null,
-    goal_id: input.goalId ?? null,
+    // Only touch the goal link when the caller sets it, so editing a habit keeps its goal.
+    ...(input.goalId !== undefined ? { goal_id: input.goalId } : {}),
     ...(input.startDate ? { start_date: input.startDate } : {}),
   };
 }

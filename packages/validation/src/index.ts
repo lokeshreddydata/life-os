@@ -188,3 +188,73 @@ export function fieldErrors(error: z.ZodError): Record<string, string> {
 }
 
 export { z };
+
+/* ---------------------------------------------------------------- Phase 3 */
+
+const optionalMacro = (max: number) => z.number().min(0, "Can't be negative.").max(max, `Up to ${max}.`).nullable().optional();
+
+export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
+export const mealSchema = z.object({
+  mealType: z.enum(MEAL_TYPES),
+  description: z.string().trim().min(1, "Describe what you ate.").max(500),
+  calories: z.number().int("Use a whole number.").min(0).max(10000, "Up to 10,000 kcal.").nullable().optional(),
+  proteinG: optionalMacro(1000),
+  carbsG: optionalMacro(2000),
+  fatG: optionalMacro(1000),
+  isEstimated: z.boolean().default(true),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  logDate: isoDate,
+});
+export type MealInput = z.infer<typeof mealSchema>;
+
+export const DISCIPLINE_CATEGORIES = ["alcohol", "smoking", "cannabis", "screen_time", "unwanted_habit", "personal_challenge", "other"] as const;
+export const DISCIPLINE_MODES = ["reduce", "abstain", "track"] as const;
+export const disciplineTrackerSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give it a name.").max(80),
+    category: z.enum(DISCIPLINE_CATEGORIES),
+    unit: z.string().trim().min(1).max(30).default("times"),
+    goalMode: z.enum(DISCIPLINE_MODES),
+    dailyLimit: z.number().min(0).max(10000).nullable().optional(),
+    startedOn: isoDate,
+  })
+  .superRefine((v, ctx) => {
+    if (v.goalMode === "reduce" && (v.dailyLimit === null || v.dailyLimit === undefined))
+      ctx.addIssue({ code: "custom", path: ["dailyLimit"], message: "Set a daily limit to reduce towards." });
+  });
+export type DisciplineTrackerInput = z.infer<typeof disciplineTrackerSchema>;
+
+export const disciplineLogSchema = z.object({
+  trackerId: z.string().uuid(),
+  logDate: isoDate,
+  quantity: z.number().min(0, "Can't be negative.").max(10000),
+  isRelapse: z.boolean().default(false),
+  contextNote: z.string().trim().max(1000).nullable().optional(),
+});
+export type DisciplineLogInput = z.infer<typeof disciplineLogSchema>;
+
+export const GOAL_TIMEFRAMES = ["daily", "weekly", "monthly", "long_term"] as const;
+export const GOAL_STATUSES = ["active", "completed", "paused", "abandoned"] as const;
+export const goalSchema = z
+  .object({
+    title: z.string().trim().min(1, "Give your goal a title.").max(160),
+    description: z.string().trim().max(2000).nullable().optional(),
+    timeframe: z.enum(GOAL_TIMEFRAMES),
+    priority: z.enum(["low", "medium", "high"]).default("medium"),
+    startDate: isoDate,
+    targetDate: isoDate.nullable().optional(),
+    habitIds: z.array(z.string().uuid()).max(20).default([]),
+  })
+  .superRefine((v, ctx) => {
+    if (v.targetDate && v.targetDate < v.startDate) ctx.addIssue({ code: "custom", path: ["targetDate"], message: "The target date must be after the start date." });
+  });
+export type GoalInput = z.infer<typeof goalSchema>;
+
+export const journalSchema = z.object({
+  kind: z.enum(["journal", "gratitude"]),
+  entryDate: isoDate,
+  title: z.string().trim().max(160).nullable().optional(),
+  body: z.string().trim().min(1, "Write something first.").max(20000, "Entries can be up to 20,000 characters."),
+  mood: rating.nullable().optional(),
+});
+export type JournalInput = z.infer<typeof journalSchema>;

@@ -6,3 +6,4 @@ export * from "./score";
 export * from "./briefing";
 export * from "./trends";
 export * from "./vitals";
+export * from "./lifestyle";

@@ -97,9 +97,29 @@ Score = earned points / points of eligible categories × 100, or "not enough dat
 | Mobile: typecheck, Android bundle export, Health tab flow in the web build (all seven sections, incl. urgent blood pressure prompt) | ✅ |
 | Mobile on a real Android device / emulator | ❌ not available in the build environment |
 
+## Phase 3: nutrition, discipline, goals, journal
+
+- Web: `/nutrition`, `/discipline`, `/goals`, `/journal`. Mobile: the same four screens as stack routes, opened from the Lifestyle card on the Profile tab. Workouts are logged on the Activity screen from Phase 2.
+- Data: `packages/database/src/lifestyle.ts` on top of `packages/business-logic/src/lifestyle.ts` (pure, unit tested). Validation in `packages/validation` (`mealSchema`, `disciplineTrackerSchema`, `disciplineLogSchema`, `goalSchema`, `journalSchema`).
+- Nutrition: calories and macros are optional. A day's calorie total is `null` (shown as "—") when no meal has calories, and the screen says how many meals have no calories, so a partial day is never shown as a low-calorie day. No diet prescriptions.
+- Discipline trackers have three modes. "Stop" counts days since the last setback (a setback today gives 0). "Cut down" counts consecutive logged days within the daily limit; unlogged days break nothing but don't count. "Just track" shows totals only. Setbacks get a supportive note, never a reset message or shame. Alcohol trackers show a "talk to a doctor before you stop if you drink heavily every day" note; smoking and cannabis show support notes. No withdrawal or detox advice anywhere.
+- Goals link to habits. A suggested progress from the linked habits' 30-day completion rate is offered as a button; progress only changes when the user chooses. Completing a goal sets 100% and `completed_at`. Editing a habit keeps its goal link.
+- Journal and gratitude entries are private (RLS), searchable (sanitised `ilike`), editable on web, with a writing streak. Journal text is not sent to the AI assistant.
+
+### Verification done in Phase 3
+
+| Check | Result |
+| --- | --- |
+| Unit tests (46 business-logic incl. lifestyle, 9 validation incl. Phase 3 schemas) | ✅ |
+| Integration tests vs live local Supabase (12, incl. 4 lifestyle: nutrition null totals, tracker streaks + cross-user isolation, goals with linked habits, journal search) | ✅ |
+| Typecheck (7 packages), lint, web production build | ✅ |
+| Web browser test `e2e/lifestyle.mjs` (6 steps: nutrition, discipline incl. setback + safety note, goals, journal + gratitude + edit + search, nav, mobile layouts) | ✅ |
+| Phase 1 smoke and Phase 2 health browser tests still pass | ✅ |
+| Mobile: typecheck, Android bundle export, all four screens driven in the web build (meal, tracker log, goal + progress, gratitude + search) | ✅ |
+| Mobile on a real Android device / emulator | ❌ not available in the build environment |
+
 ## Remaining work by phase
 
-- **Phase 3**: Nutrition (meal logging, macro targets), Workouts screen, Discipline trackers (abstinence streaks, relapse records, reduction trends), Goals with linked habits, Journal & gratitude.
 - **Phase 4**: Analytics (7d/30d/90d/6m/1y/custom), weekly/monthly reports, PDF/CSV export, Health Records upload/preview/search UI on the private bucket, Android Health Connect sync (requires a dev build and `react-native-health-connect`).
 - **Phase 5**: AI chat UI on web, conversation history, scheduled daily/weekly briefings stored in `ai_insights`, natural-language queries over date ranges.
 - **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, security review (rate limit audit, CSP), performance.
