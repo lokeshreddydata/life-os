@@ -10,7 +10,7 @@ export interface SeriesPoint {
   value: number | null;
 }
 
-export type Aggregate = "sum" | "avg" | "last";
+export type Aggregate = "sum" | "avg" | "last" | "max";
 
 /**
  * Builds one point per day from `from` to `to` (inclusive). Entries must be
@@ -34,6 +34,7 @@ export function dailySeries(
     if (!values?.length) return { date, value: null };
     if (aggregate === "sum") return { date, value: values.reduce((a, b) => a + b, 0) };
     if (aggregate === "avg") return { date, value: values.reduce((a, b) => a + b, 0) / values.length };
+    if (aggregate === "max") return { date, value: Math.max(...values) };
     return { date, value: values[values.length - 1]! };
   });
 }

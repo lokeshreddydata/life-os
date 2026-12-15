@@ -127,3 +127,23 @@ describe("isAllowedLogDate", () => {
     expect(isAllowedLogDate("2026-02-30x", "2026-12-15")).toBe(false);
   });
 });
+
+describe("vitals", async () => {
+  const { bloodPressureAlert, restingHeartRateAlert, formatBodyMeasurement, dailySeries: ds } = await import("../src");
+  it("flags only readings that warrant attention", () => {
+    expect(bloodPressureAlert(120, 80)).toBeNull();
+    expect(bloodPressureAlert(185, 100)?.level).toBe("urgent");
+    expect(bloodPressureAlert(150, 122)?.level).toBe("urgent");
+    expect(bloodPressureAlert(85, 55)?.level).toBe("check");
+    expect(restingHeartRateAlert(62)).toBeNull();
+    expect(restingHeartRateAlert(130)?.level).toBe("check");
+  });
+  it("formats body measurements per unit system", () => {
+    expect(formatBodyMeasurement("waist_cm", 81.3, "metric")).toBe("81.3 cm");
+    expect(formatBodyMeasurement("waist_cm", 81.28, "imperial")).toBe("32.0 in");
+    expect(formatBodyMeasurement("body_fat_pct", 18, "imperial")).toBe("18.0%");
+  });
+  it("takes the highest step count of the day", () => {
+    expect(ds("2026-12-01", "2026-12-01", [{ date: "2026-12-01", value: 4000 }, { date: "2026-12-01", value: 9000 }, { date: "2026-12-01", value: 7000 }], "max")[0]!.value).toBe(9000);
+  });
+});

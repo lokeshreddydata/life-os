@@ -2,10 +2,16 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import {
   addWaterEntryAction,
+  logBloodPressureAction,
+  logBodyMeasurementAction,
+  logHeartRateAction,
   logMoodEntryAction,
   logSleepEntryAction,
+  logStepsEntryAction,
   logWeightEntryAction,
+  logWorkoutEntryAction,
 } from "@/actions/health";
+import { BODY_MEASUREMENT_LABELS, BODY_MEASUREMENTS, bloodPressureAlert, restingHeartRateAlert, type VitalsAlert } from "@lifeos/business-logic";
 import { initialActionState, type ActionState } from "@/actions/types";
 import { Button } from "@/components/ui/button";
 import { Field, FormError, Input, Select, Textarea } from "@/components/ui/field";
@@ -206,6 +212,159 @@ export function MoodEntryForm({ today }: { today: string }) {
       <div className="flex items-center justify-between">
         <Saved state={state} text="Check-in saved." />
         <Button type="submit" loading={pending} disabled={mood === null}>Save check-in</Button>
+      </div>
+    </form>
+  );
+}
+
+export function VitalsAlertNote({ alert }: { alert: VitalsAlert | null }) {
+  if (!alert) return null;
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "rounded-xl border px-3.5 py-2.5 text-[13px]",
+        alert.level === "urgent" ? "border-danger/30 bg-danger/10 text-danger" : "border-warning/30 bg-warning/10 text-text",
+      )}
+    >
+      {alert.message}
+    </div>
+  );
+}
+
+export function StepsEntryForm({ today }: { today: string }) {
+  const [state, action, pending] = useActionState(logStepsEntryAction, initialActionState);
+  const ref = useResetOnSave(state);
+  return (
+    <form ref={ref} action={action} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Steps for the day" htmlFor="steps" error={state.fieldErrors?.steps}>
+          <Input id="steps" name="steps" type="number" min={0} inputMode="numeric" required />
+        </Field>
+        <DateField today={today} error={state.fieldErrors?.date} />
+      </div>
+      <p className="text-caption text-text-subtle">Log your count so far; the highest count of each day is used.</p>
+      <div className="flex items-center justify-between">
+        <Saved state={state} text="Steps saved." />
+        <Button type="submit" loading={pending}>Save steps</Button>
+      </div>
+    </form>
+  );
+}
+
+export function WorkoutEntryForm({ today }: { today: string }) {
+  const [state, action, pending] = useActionState(logWorkoutEntryAction, initialActionState);
+  const ref = useResetOnSave(state);
+  return (
+    <form ref={ref} action={action} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Workout" htmlFor="workoutType" error={state.fieldErrors?.workoutType}>
+          <Input id="workoutType" name="workoutType" placeholder="Walk, run, gym…" maxLength={60} />
+        </Field>
+        <Field label="Minutes" htmlFor="durationMinutes" error={state.fieldErrors?.durationMinutes}>
+          <Input id="durationMinutes" name="durationMinutes" type="number" min={1} max={1440} inputMode="numeric" required />
+        </Field>
+        <Field label="Intensity" htmlFor="intensity">
+          <Select id="intensity" name="intensity" defaultValue="">
+            <option value="">Not set</option>
+            <option value="low">Low</option>
+            <option value="moderate">Moderate</option>
+            <option value="high">High</option>
+          </Select>
+        </Field>
+        <DateField today={today} error={state.fieldErrors?.date} />
+      </div>
+      <div className="flex items-center justify-between">
+        <Saved state={state} text="Workout saved." />
+        <Button type="submit" loading={pending}>Add workout</Button>
+      </div>
+    </form>
+  );
+}
+
+export function HeartRateForm({ today }: { today: string }) {
+  const [alert, setAlert] = useState<VitalsAlert | null>(null);
+  const [state, action, pending] = useActionState(async (prev: ActionState, form: FormData) => {
+    const result = await logHeartRateAction(prev, form);
+    setAlert(result.ok ? restingHeartRateAlert(Number(form.get("bpm"))) : null);
+    return result;
+  }, initialActionState);
+  const ref = useResetOnSave(state);
+  return (
+    <form ref={ref} action={action} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Resting heart rate (bpm)" htmlFor="bpm" error={state.fieldErrors?.bpm}>
+          <Input id="bpm" name="bpm" type="number" min={20} max={250} inputMode="numeric" required />
+        </Field>
+        <DateField today={today} error={state.fieldErrors?.date} />
+      </div>
+      <p className="text-caption text-text-subtle">Best measured sitting quietly, for example in the morning before getting up.</p>
+      <VitalsAlertNote alert={alert} />
+      <div className="flex items-center justify-between">
+        <Saved state={state} text="Heart rate saved." />
+        <Button type="submit" loading={pending}>Add reading</Button>
+      </div>
+    </form>
+  );
+}
+
+export function BloodPressureForm({ today }: { today: string }) {
+  const [alert, setAlert] = useState<VitalsAlert | null>(null);
+  const [state, action, pending] = useActionState(async (prev: ActionState, form: FormData) => {
+    const result = await logBloodPressureAction(prev, form);
+    setAlert(result.ok ? bloodPressureAlert(Number(form.get("systolic")), Number(form.get("diastolic"))) : null);
+    return result;
+  }, initialActionState);
+  const ref = useResetOnSave(state);
+  return (
+    <form ref={ref} action={action} className="space-y-3">
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Systolic (top)" htmlFor="systolic" error={state.fieldErrors?.systolic}>
+          <Input id="systolic" name="systolic" type="number" min={50} max={300} inputMode="numeric" required />
+        </Field>
+        <Field label="Diastolic (bottom)" htmlFor="diastolic" error={state.fieldErrors?.diastolic}>
+          <Input id="diastolic" name="diastolic" type="number" min={20} max={200} inputMode="numeric" required />
+        </Field>
+        <Field label="Pulse (optional)" htmlFor="pulse">
+          <Input id="pulse" name="pulse" type="number" min={20} max={250} inputMode="numeric" />
+        </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <DateField today={today} error={state.fieldErrors?.date} />
+      </div>
+      <VitalsAlertNote alert={alert} />
+      <div className="flex items-center justify-between">
+        <Saved state={state} text="Blood pressure saved." />
+        <Button type="submit" loading={pending}>Add reading</Button>
+      </div>
+    </form>
+  );
+}
+
+export function BodyMeasurementForm({ units, today, initialType = "waist_cm" }: { units: Units; today: string; initialType?: string }) {
+  const [state, action, pending] = useActionState(logBodyMeasurementAction, initialActionState);
+  const [type, setType] = useState(initialType);
+  const ref = useResetOnSave(state);
+  const unit = type === "body_fat_pct" ? "%" : units === "metric" ? "cm" : "in";
+  return (
+    <form ref={ref} action={action} className="space-y-3">
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Measurement" htmlFor="type">
+          <Select id="type" name="type" value={type} onChange={(e) => setType(e.target.value)}>
+            {BODY_MEASUREMENTS.map((t) => (
+              <option key={t} value={t}>{BODY_MEASUREMENT_LABELS[t]}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={`Value (${unit})`} htmlFor="value" error={state.fieldErrors?.value}>
+          <Input id="value" name="value" type="number" step="0.1" min={0} inputMode="decimal" required />
+        </Field>
+        <DateField today={today} error={state.fieldErrors?.date} />
+      </div>
+      <p className="text-caption text-text-subtle">Measure at the same spot and time of day for comparable numbers. Every entry is kept.</p>
+      <div className="flex items-center justify-between">
+        <Saved state={state} text="Measurement saved." />
+        <Button type="submit" loading={pending}>Add measurement</Button>
       </div>
     </form>
   );

@@ -17,7 +17,7 @@ export function EntryList({
   rows,
   empty,
 }: {
-  kind: "sleep" | "water" | "weight" | "mood";
+  kind: "sleep" | "water" | "weight" | "mood" | "metric" | "workout";
   rows: EntryRow[];
   empty: string;
 }) {

@@ -2,13 +2,13 @@ import Link from "next/link";
 import { TREND_RANGES, type TrendRange } from "@lifeos/business-logic";
 import { cn } from "@/lib/cn";
 
-export function RangeTabs({ basePath, current }: { basePath: string; current: TrendRange }) {
+export function RangeTabs({ basePath, current, query }: { basePath: string; current: TrendRange; query?: string }) {
   return (
     <nav aria-label="Date range" className="inline-flex rounded-xl border border-border bg-surface p-1">
       {TREND_RANGES.map((r) => (
         <Link
           key={r}
-          href={`${basePath}?range=${r}`}
+          href={`${basePath}?${query ? `${query}&` : ""}range=${r}`}
           scroll={false}
           aria-current={r === current ? "page" : undefined}
           className={cn(

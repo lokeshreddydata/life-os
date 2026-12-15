@@ -9,11 +9,12 @@ import {
   seriesStats,
   sleepConsistency,
   weightChange,
+  type BodyMeasurement,
   type SeriesPoint,
   type SeriesStats,
   type WeightChange,
 } from "@lifeos/business-logic";
-import type { HealthMetric, MoodLog, Profile, SleepLog, WaterLog } from "@lifeos/types";
+import type { HealthMetric, MoodLog, Profile, SleepLog, WaterLog, WorkoutLog } from "@lifeos/types";
 import { check, type LifeosClient } from "./client";
 import { getProfile } from "./profile";
 
@@ -253,6 +254,172 @@ export async function deleteMoodLog(client: LifeosClient, id: string) {
   check(await client.from("mood_logs").delete().eq("id", id));
 }
 
+// ---------------------------------------------------------------- activity
+
+export interface ActivityHistory {
+  range: HistoryRange;
+  stepTarget: number | null;
+  exerciseTargetMinutes: number | null;
+  /** Highest step count logged each day (entries are "steps so far"). */
+  steps: SeriesPoint[];
+  /** Workouts plus logged exercise minutes, per day. */
+  exercise: SeriesPoint[];
+  stepStats: SeriesStats;
+  exerciseStats: SeriesStats;
+  stepsTarget: { met: number; logged: number } | null;
+  exerciseTarget: { met: number; logged: number } | null;
+  totalExerciseMinutes: number | null;
+  workouts: WorkoutLog[];
+  stepEntries: HealthMetric[];
+}
+
+export async function getActivityHistory(client: LifeosClient, days: number): Promise<ActivityHistory> {
+  const profile = await profileOrThrow(client);
+  const range = rangeEndingToday(profile.timezone, days);
+  const [metricsR, workoutsR] = await Promise.all([
+    client
+      .from("health_metrics")
+      .select("*")
+      .in("metric_type", ["steps", "exercise_minutes"])
+      .gte("log_date", range.from)
+      .lte("log_date", range.to)
+      .order("measured_at", { ascending: true }),
+    client.from("workout_logs").select("*").gte("log_date", range.from).lte("log_date", range.to).order("created_at", { ascending: true }),
+  ]);
+  const metrics = check(metricsR);
+  const workouts = check(workoutsR);
+  const stepRows = metrics.filter((m) => m.metric_type === "steps");
+  const steps = dailySeries(range.from, range.to, stepRows.map((m) => ({ date: m.log_date, value: Number(m.value) })), "max");
+  const exercise = dailySeries(
+    range.from,
+    range.to,
+    [
+      ...workouts.map((w) => ({ date: w.log_date, value: w.duration_minutes })),
+      ...metrics.filter((m) => m.metric_type === "exercise_minutes").map((m) => ({ date: m.log_date, value: Number(m.value) })),
+    ],
+    "sum",
+  );
+  const exerciseStats = seriesStats(exercise);
+  return {
+    range,
+    stepTarget: profile.step_target,
+    exerciseTargetMinutes: profile.exercise_target_minutes,
+    steps,
+    exercise,
+    stepStats: seriesStats(steps),
+    exerciseStats,
+    stepsTarget: daysMeetingTarget(steps, profile.step_target),
+    exerciseTarget: daysMeetingTarget(exercise, profile.exercise_target_minutes),
+    totalExerciseMinutes: exerciseStats.loggedDays ? exercise.reduce((a, p) => a + (p.value ?? 0), 0) : null,
+    workouts: [...workouts].reverse(),
+    stepEntries: [...stepRows].reverse(),
+  };
+}
+
+export async function deleteWorkoutLog(client: LifeosClient, id: string) {
+  check(await client.from("workout_logs").delete().eq("id", id));
+}
+
+// ---------------------------------------------------------------- vitals
+
+export interface VitalsHistory {
+  range: HistoryRange;
+  /** Average resting heart rate per day. */
+  heartRate: SeriesPoint[];
+  heartRateStats: SeriesStats;
+  /** Average systolic / diastolic per day. */
+  systolic: SeriesPoint[];
+  diastolic: SeriesPoint[];
+  systolicStats: SeriesStats;
+  diastolicStats: SeriesStats;
+  latestHeartRate: HealthMetric | null;
+  latestBloodPressure: HealthMetric | null;
+  entries: HealthMetric[];
+}
+
+export async function getVitalsHistory(client: LifeosClient, days: number): Promise<VitalsHistory> {
+  const profile = await profileOrThrow(client);
+  const range = rangeEndingToday(profile.timezone, days);
+  const [rowsR, latestHrR, latestBpR] = await Promise.all([
+    client
+      .from("health_metrics")
+      .select("*")
+      .in("metric_type", ["resting_heart_rate_bpm", "blood_pressure_mmhg"])
+      .gte("log_date", range.from)
+      .lte("log_date", range.to)
+      .order("measured_at", { ascending: true }),
+    client.from("health_metrics").select("*").eq("metric_type", "resting_heart_rate_bpm").order("measured_at", { ascending: false }).limit(1),
+    client.from("health_metrics").select("*").eq("metric_type", "blood_pressure_mmhg").order("measured_at", { ascending: false }).limit(1),
+  ]);
+  const rows = check(rowsR);
+  const hr = rows.filter((r) => r.metric_type === "resting_heart_rate_bpm");
+  const bp = rows.filter((r) => r.metric_type === "blood_pressure_mmhg" && r.value_secondary !== null);
+  const heartRate = dailySeries(range.from, range.to, hr.map((r) => ({ date: r.log_date, value: Number(r.value) })), "avg");
+  const systolic = dailySeries(range.from, range.to, bp.map((r) => ({ date: r.log_date, value: Number(r.value) })), "avg");
+  const diastolic = dailySeries(range.from, range.to, bp.map((r) => ({ date: r.log_date, value: Number(r.value_secondary) })), "avg");
+  return {
+    range,
+    heartRate,
+    heartRateStats: seriesStats(heartRate),
+    systolic,
+    diastolic,
+    systolicStats: seriesStats(systolic),
+    diastolicStats: seriesStats(diastolic),
+    latestHeartRate: check(latestHrR)[0] ?? null,
+    latestBloodPressure: check(latestBpR)[0] ?? null,
+    entries: [...rows].reverse(),
+  };
+}
+
+// ---------------------------------------------------------------- body measurements
+
+export interface BodyMeasurementSummary {
+  type: BodyMeasurement;
+  latest: { value: number; date: string } | null;
+  /** Change from the first to the latest measurement in the range. */
+  change: number | null;
+  daily: SeriesPoint[];
+}
+
+export interface BodyHistory {
+  range: HistoryRange;
+  measurements: BodyMeasurementSummary[];
+  entries: HealthMetric[];
+}
+
+const BODY_TYPES: BodyMeasurement[] = ["waist_cm", "hips_cm", "chest_cm", "arm_cm", "thigh_cm", "neck_cm", "body_fat_pct"];
+
+export async function getBodyHistory(client: LifeosClient, days: number): Promise<BodyHistory> {
+  const profile = await profileOrThrow(client);
+  const range = rangeEndingToday(profile.timezone, days);
+  const [rowsR, latestR] = await Promise.all([
+    client
+      .from("health_metrics")
+      .select("*")
+      .in("metric_type", BODY_TYPES)
+      .gte("log_date", range.from)
+      .lte("log_date", range.to)
+      .order("measured_at", { ascending: true }),
+    // Latest of each type, even before the range (small table per user).
+    client.from("health_metrics").select("metric_type, value, log_date, measured_at").in("metric_type", BODY_TYPES).order("measured_at", { ascending: false }).limit(500),
+  ]);
+  const rows = check(rowsR);
+  const all = check(latestR);
+  const measurements = BODY_TYPES.map((type) => {
+    const ofType = rows.filter((r) => r.metric_type === type).sort((a, b) => a.log_date.localeCompare(b.log_date) || a.measured_at.localeCompare(b.measured_at));
+    const daily = dailySeries(range.from, range.to, ofType.map((r) => ({ date: r.log_date, value: Number(r.value) })), "last");
+    const latestRow = all.find((r) => r.metric_type === type);
+    const change = weightChange(daily);
+    return {
+      type,
+      latest: latestRow ? { value: Number(latestRow.value), date: latestRow.log_date } : null,
+      change: change ? change.changeKg : null,
+      daily,
+    };
+  });
+  return { range, measurements, entries: [...rows].reverse() };
+}
+
 // ---------------------------------------------------------------- overview
 
 export interface HealthOverview {
@@ -260,17 +427,23 @@ export interface HealthOverview {
   water: WaterHistory;
   weight: WeightHistory;
   mood: MoodHistory;
+  activity: ActivityHistory;
+  vitals: VitalsHistory;
+  body: BodyHistory;
 }
 
 /** Everything the Health hub shows, for one range. */
 export async function getHealthOverview(client: LifeosClient, days: number): Promise<HealthOverview> {
-  const [sleep, water, weight, mood] = await Promise.all([
+  const [sleep, water, weight, mood, activity, vitals, body] = await Promise.all([
     getSleepHistory(client, days),
     getWaterHistory(client, days),
     getWeightHistory(client, days),
     getMoodHistory(client, days),
+    getActivityHistory(client, days),
+    getVitalsHistory(client, days),
+    getBodyHistory(client, days),
   ]);
-  return { sleep, water, weight, mood };
+  return { sleep, water, weight, mood, activity, vitals, body };
 }
 
 /**
@@ -279,12 +452,16 @@ export async function getHealthOverview(client: LifeosClient, days: number): Pro
  * computed for today, when habits and targets are known.
  */
 export async function refreshPastSummary(client: LifeosClient, userId: string, date: string) {
-  const [waterR, sleepR, moodR, stepsR] = await Promise.all([
+  const [waterR, sleepR, moodR, stepsR, workoutsR, exerciseR] = await Promise.all([
     client.from("water_logs").select("amount_ml").eq("log_date", date),
     client.from("sleep_logs").select("duration_minutes, is_nap").eq("sleep_date", date),
     client.from("mood_logs").select("mood").eq("log_date", date).maybeSingle(),
-    client.from("health_metrics").select("value").eq("metric_type", "steps").eq("log_date", date).order("measured_at", { ascending: false }).limit(1),
+    client.from("health_metrics").select("value").eq("metric_type", "steps").eq("log_date", date).order("value", { ascending: false }).limit(1),
+    client.from("workout_logs").select("duration_minutes").eq("log_date", date),
+    client.from("health_metrics").select("value").eq("metric_type", "exercise_minutes").eq("log_date", date),
   ]);
+  const workouts = check(workoutsR);
+  const exerciseMetrics = check(exerciseR);
   const water = check(waterR);
   const sleep = check(sleepR).filter((s) => !s.is_nap && s.duration_minutes !== null);
   const mood = moodR.error ? null : moodR.data;
@@ -294,6 +471,10 @@ export async function refreshPastSummary(client: LifeosClient, userId: string, d
     sleep_minutes: sleep.length ? sleep.reduce((a, b) => a + (b.duration_minutes ?? 0), 0) : null,
     mood: mood?.mood ?? null,
     steps: steps === null ? null : Math.round(steps),
+    exercise_minutes:
+      workouts.length || exerciseMetrics.length
+        ? workouts.reduce((a, b) => a + b.duration_minutes, 0) + exerciseMetrics.reduce((a, b) => a + Number(b.value), 0)
+        : null,
   };
   if (Object.values(fields).every((v) => v === null)) {
     // Nothing measured that day: clear an existing summary's fields, but don't create an empty row.

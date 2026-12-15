@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, Droplets, Moon, Scale, Smile } from "lucide-react";
-import { formatDuration, formatVolume, formatWeight, kgToLb, mlToFlOz, moodLabel, parseTrendRange } from "@lifeos/business-logic";
+import { ArrowRight, Droplets, Footprints, HeartPulse, Moon, Ruler, Scale, Smile } from "lucide-react";
+import { BODY_MEASUREMENT_LABELS, cmToIn, formatBodyMeasurement, formatDuration, formatVolume, formatWeight, kgToLb, mlToFlOz, moodLabel, parseTrendRange } from "@lifeos/business-logic";
 import { getHealthOverview } from "@lifeos/database";
 import { requireProfile } from "@/lib/auth";
 import { PageHeader, RangeTabs } from "@/components/health/range-tabs";
@@ -57,21 +57,26 @@ export default async function HealthPage({ searchParams }: PageProps<"/health">)
   const { supabase, profile } = await requireProfile();
   const sp = await searchParams;
   const range = sp.range ? parseTrendRange(sp.range) : 7;
-  const { sleep, water, weight, mood } = await getHealthOverview(supabase, range);
+  const { sleep, water, weight, mood, activity, vitals, body } = await getHealthOverview(supabase, range);
   const units = profile.unit_system as "metric" | "imperial";
   const imperial = units === "imperial";
   const kg = (v: number) => Math.round((imperial ? kgToLb(v) : v) * 10) / 10;
   const ml = (v: number) => (imperial ? Math.round(mlToFlOz(v)) : v);
   const wLo = weight.stats.min === null ? 0 : Math.floor(kg(weight.stats.min) - 1);
   const wHi = weight.stats.max === null ? 0 : Math.ceil(kg(weight.stats.max) + 1);
+  const bp = vitals.latestBloodPressure;
+  const hr = vitals.latestHeartRate;
+  const bodyMain = body.measurements.find((m) => m.latest && m.daily.some((p) => p.value !== null)) ?? body.measurements.find((m) => m.latest) ?? null;
+  const bodyVal = (v: number) => (bodyMain?.type === "body_fat_pct" || !imperial ? v : cmToIn(v));
+  const bodyValues = bodyMain ? bodyMain.daily.map((p) => p.value).filter((v): v is number => v !== null).map(bodyVal) : [];
 
   return (
     <div className="space-y-5 lo-fade-in">
-      <PageHeader title="Health" subtitle="Sleep, hydration, weight and mood at a glance. Open a card to log and see detail.">
+      <PageHeader title="Health" subtitle="Sleep, hydration, weight, mood, activity, vitals and body at a glance. Open a card to log and see detail.">
         <RangeTabs basePath="/health" current={range} />
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
         <Panel
           href={`/health/sleep?range=${range}`}
           title="Sleep"
@@ -131,6 +136,70 @@ export default async function HealthPage({ searchParams }: PageProps<"/health">)
           sub={mood.stats.mood.average === null ? "No check-ins in this range" : `${moodLabel(mood.stats.mood.average)} on average, ${plural(mood.stats.mood.loggedDays, "check-in")}`}
           chart={mood.stats.mood.loggedDays ? { data: mood.mood, kind: "line", format: "rating", domain: [1, 5] } : null}
           empty="A daily check-in takes a few seconds."
+        />
+        <Panel
+          href={`/health/activity?range=${range}`}
+          title="Activity"
+          icon={<Footprints size={16} />}
+          color="var(--color-nutrition)"
+          value={activity.stepStats.average === null ? null : `${Math.round(activity.stepStats.average).toLocaleString()} steps`}
+          sub={
+            activity.stepStats.loggedDays
+              ? `Daily average${activity.totalExerciseMinutes !== null ? `, ${activity.totalExerciseMinutes} min exercise in total` : ""}`
+              : activity.totalExerciseMinutes !== null
+                ? `${activity.totalExerciseMinutes} min exercise in this range`
+                : "No steps or workouts in this range"
+          }
+          chart={activity.stepStats.loggedDays ? { data: activity.steps, kind: "bar", format: "integer", target: activity.stepTarget } : null}
+          empty="Log steps or a workout to start."
+        />
+        <Panel
+          href={`/health/vitals?range=${range}`}
+          title="Vitals"
+          icon={<HeartPulse size={16} />}
+          color="var(--color-danger)"
+          value={bp && bp.value_secondary !== null ? `${Math.round(Number(bp.value))}/${Math.round(Number(bp.value_secondary))}` : hr ? `${Math.round(Number(hr.value))} bpm` : null}
+          sub={bp ? `Latest blood pressure${hr ? `, resting HR ${Math.round(Number(hr.value))} bpm` : ""}` : hr ? "Latest resting heart rate" : "No readings yet"}
+          chart={
+            vitals.systolicStats.loggedDays
+              ? {
+                  data: vitals.systolic.map((p) => ({ date: p.date, value: p.value === null ? null : Math.round(p.value) })),
+                  kind: "line",
+                  format: "integer",
+                  unit: "mmHg",
+                  domain: [Math.max(40, Math.floor((vitals.systolicStats.min ?? 100) - 10)), Math.ceil((vitals.systolicStats.max ?? 140) + 10)],
+                }
+              : vitals.heartRateStats.loggedDays
+                ? {
+                    data: vitals.heartRate.map((p) => ({ date: p.date, value: p.value === null ? null : Math.round(p.value) })),
+                    kind: "line",
+                    format: "integer",
+                    unit: "bpm",
+                    domain: [Math.max(20, Math.floor((vitals.heartRateStats.min ?? 50) - 5)), Math.ceil((vitals.heartRateStats.max ?? 80) + 5)],
+                  }
+                : null
+          }
+          empty="Add a blood pressure or heart rate reading."
+        />
+        <Panel
+          href={`/health/body?range=${range}${bodyMain ? `&type=${bodyMain.type}` : ""}`}
+          title="Body"
+          icon={<Ruler size={16} />}
+          color="var(--color-personal)"
+          value={bodyMain?.latest ? formatBodyMeasurement(bodyMain.type, bodyMain.latest.value, units) : null}
+          sub={bodyMain ? `${BODY_MEASUREMENT_LABELS[bodyMain.type]}, latest` : "No measurements yet"}
+          chart={
+            bodyMain && bodyValues.length
+              ? {
+                  data: bodyMain.daily.map((p) => ({ date: p.date, value: p.value === null ? null : Math.round(bodyVal(p.value) * 10) / 10 })),
+                  kind: "line",
+                  format: "decimal1",
+                  unit: bodyMain.type === "body_fat_pct" ? "%" : imperial ? "in" : "cm",
+                  domain: [Math.floor(Math.min(...bodyValues) - 2), Math.ceil(Math.max(...bodyValues) + 2)],
+                }
+              : null
+          }
+          empty="Add a waist or other measurement."
         />
       </div>
 

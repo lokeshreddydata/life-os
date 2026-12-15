@@ -11,6 +11,10 @@ import {
   addWater,
   completeOnboarding,
   deleteWaterLog,
+  addWorkout,
+  getActivityHistory,
+  getBodyHistory,
+  getVitalsHistory,
   getHealthOverview,
   getSleepHistory,
   getWaterHistory,
@@ -123,5 +127,45 @@ describe.skipIf(!url || !anon)("health history (live Supabase)", () => {
     expect((await getWaterHistory(b.client, 7)).stats.loggedDays).toBe(0);
     await deleteWaterLog(b.client, entry.id); // RLS: affects 0 rows
     expect((await getWaterHistory(a.client, 7)).todayTotalMl).toBe(300);
+  });
+
+  it("activity, vitals and body series", async () => {
+    const { client, userId, today } = await onboardedUser("vitals");
+    await addHealthMetric(client, { metricType: "steps", value: 3000, logDate: today });
+    await addHealthMetric(client, { metricType: "steps", value: 9000, logDate: today });
+    await addWorkout(client, { workoutType: "Run", durationMinutes: 30, logDate: today });
+    await addHealthMetric(client, { metricType: "exercise_minutes", value: 15, logDate: today });
+    const a = await getActivityHistory(client, 7);
+    expect(a.steps.at(-1)?.value).toBe(9000);
+    expect(a.exercise.at(-1)?.value).toBe(45);
+    expect(a.steps.slice(0, -1).every((p) => p.value === null)).toBe(true);
+    expect(a.totalExerciseMinutes).toBe(45);
+
+    await addHealthMetric(client, { metricType: "blood_pressure_mmhg", value: 120, valueSecondary: 80, logDate: today });
+    await addHealthMetric(client, { metricType: "blood_pressure_mmhg", value: 130, valueSecondary: 84, logDate: today });
+    await addHealthMetric(client, { metricType: "resting_heart_rate_bpm", value: 60, logDate: addDays(today, -1) });
+    const v = await getVitalsHistory(client, 7);
+    expect(v.systolic.at(-1)?.value).toBe(125);
+    expect(v.diastolic.at(-1)?.value).toBe(82);
+    expect(Number(v.latestBloodPressure?.value)).toBe(130);
+    expect(v.heartRate.at(-2)?.value).toBe(60);
+    expect(v.heartRate.at(-1)?.value).toBeNull();
+    // Blood pressure without a diastolic value is rejected by the database.
+    await expect(addHealthMetric(client, { metricType: "blood_pressure_mmhg", value: 120, logDate: today })).rejects.toThrow();
+
+    await addHealthMetric(client, { metricType: "waist_cm", value: 85, logDate: addDays(today, -20) });
+    await addHealthMetric(client, { metricType: "waist_cm", value: 83, logDate: today });
+    const b = await getBodyHistory(client, 30);
+    const waist = b.measurements.find((m) => m.type === "waist_cm")!;
+    expect(waist.change).toBe(-2);
+    expect(waist.latest).toEqual({ value: 83, date: today });
+    expect(b.measurements.find((m) => m.type === "neck_cm")!.latest).toBeNull();
+
+    // Backdated exercise lands in that day's summary.
+    const past = addDays(today, -3);
+    await addWorkout(client, { workoutType: "Swim", durationMinutes: 40, logDate: past });
+    await refreshPastSummary(client, userId, past);
+    const { data } = await client.from("daily_summaries").select("exercise_minutes, score").eq("summary_date", past).single();
+    expect(data).toEqual({ exercise_minutes: 40, score: null });
   });
 });

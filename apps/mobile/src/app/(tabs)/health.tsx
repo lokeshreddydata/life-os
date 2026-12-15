@@ -4,6 +4,16 @@ import { useFocusEffect } from "expo-router";
 import {
   addDays,
   BMI_DISCLAIMER,
+  BODY_MEASUREMENT_LABELS,
+  BODY_MEASUREMENTS,
+  bloodPressureAlert,
+  cmToIn,
+  formatBodyMeasurement,
+  inToCm,
+  restingHeartRateAlert,
+  VITALS_DISCLAIMER,
+  type BodyMeasurement,
+  type VitalsAlert,
   flOzToMl,
   formatDuration,
   formatVolume,
@@ -23,6 +33,10 @@ import {
   deleteMoodLog,
   deleteSleepLog,
   deleteWaterLog,
+  deleteWorkoutLog,
+  getActivityHistory,
+  getBodyHistory,
+  getVitalsHistory,
   getMoodHistory,
   getSleepHistory,
   getWaterHistory,
@@ -30,24 +44,39 @@ import {
   logSleep,
   refreshPastSummary,
   upsertMood,
+  type ActivityHistory,
+  type BodyHistory,
+  type VitalsHistory,
   type MoodHistory,
   type SleepHistory,
   type WaterHistory,
   type WeightHistory,
 } from "@lifeos/database";
-import { exerciseLogSchema, moodLogSchema, sleepLogSchema, stepsLogSchema, waterLogSchema, weightLogSchema } from "@lifeos/validation";
+import {
+  bloodPressureSchema,
+  bodyMeasurementSchema,
+  exerciseLogSchema,
+  moodLogSchema,
+  restingHeartRateSchema,
+  sleepLogSchema,
+  stepsLogSchema,
+  waterLogSchema,
+  weightLogSchema,
+} from "@lifeos/validation";
 import { Banner, Button, Card, Chip, Field, H1, H2, Input, Muted, Screen } from "@/components/ui";
 import { TrendChart } from "@/components/trend-chart";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
-type Section = "sleep" | "water" | "weight" | "mood" | "activity";
+type Section = "sleep" | "water" | "weight" | "mood" | "activity" | "vitals" | "body";
 const SECTIONS: { key: Section; label: string }[] = [
   { key: "sleep", label: "Sleep" },
   { key: "water", label: "Water" },
   { key: "weight", label: "Weight" },
   { key: "mood", label: "Mood" },
   { key: "activity", label: "Activity" },
+  { key: "vitals", label: "Vitals" },
+  { key: "body", label: "Body" },
 ];
 const RANGES: TrendRange[] = [7, 30, 90];
 const DAY_CHOICES = [
@@ -60,7 +89,19 @@ type History =
   | { kind: "sleep"; data: SleepHistory }
   | { kind: "water"; data: WaterHistory }
   | { kind: "weight"; data: WeightHistory }
-  | { kind: "mood"; data: MoodHistory };
+  | { kind: "mood"; data: MoodHistory }
+  | { kind: "activity"; data: ActivityHistory }
+  | { kind: "vitals"; data: VitalsHistory }
+  | { kind: "body"; data: BodyHistory };
+
+function AlertNote({ alert }: { alert: VitalsAlert | null }) {
+  if (!alert) return null;
+  return (
+    <View className={alert.level === "urgent" ? "rounded-xl border border-danger/30 bg-danger/10 p-3" : "rounded-xl border border-warning/30 bg-warning/10 p-3"}>
+      <Text className={alert.level === "urgent" ? "text-[13px] text-danger" : "text-[13px] text-text"}>{alert.message}</Text>
+    </View>
+  );
+}
 
 function Stat({ label, value, sub }: { label: string; value: string | null; sub?: string }) {
   return (
@@ -124,6 +165,12 @@ export default function Health() {
   const [steps, setSteps] = useState("");
   const [workout, setWorkout] = useState("");
   const [minutes, setMinutes] = useState("");
+  const [systolic, setSystolic] = useState("");
+  const [diastolic, setDiastolic] = useState("");
+  const [bpm, setBpm] = useState("");
+  const [vitalsAlert, setVitalsAlert] = useState<VitalsAlert | null>(null);
+  const [bodyType, setBodyType] = useState<BodyMeasurement>("waist_cm");
+  const [bodyValue, setBodyValue] = useState("");
 
   const today = localDate(tz);
   const entryDate = addDays(today, dayOffset);
@@ -134,7 +181,9 @@ export default function Health() {
       else if (section === "water") setHistory({ kind: "water", data: await getWaterHistory(supabase, range) });
       else if (section === "weight") setHistory({ kind: "weight", data: await getWeightHistory(supabase, range) });
       else if (section === "mood") setHistory({ kind: "mood", data: await getMoodHistory(supabase, range) });
-      else setHistory(null);
+      else if (section === "activity") setHistory({ kind: "activity", data: await getActivityHistory(supabase, range) });
+      else if (section === "vitals") setHistory({ kind: "vitals", data: await getVitalsHistory(supabase, range) });
+      else setHistory({ kind: "body", data: await getBodyHistory(supabase, range) });
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "Could not load your history.", ok: false });
     }
@@ -165,6 +214,8 @@ export default function Health() {
     setSection(s);
     setHistory(null);
     setMsg(null);
+    setVitalsAlert(null);
+    setDayOffset(0);
   };
 
   const DayPicker = (
@@ -188,13 +239,11 @@ export default function Health() {
           <Chip key={s.key} label={s.label} selected={section === s.key} onPress={() => select(s.key)} />
         ))}
       </View>
-      {section !== "activity" ? (
-        <View className="flex-row gap-2">
-          {RANGES.map((r) => (
-            <Chip key={r} label={`${r} days`} selected={range === r} onPress={() => setRange(r)} />
-          ))}
-        </View>
-      ) : null}
+      <View className="flex-row gap-2">
+        {RANGES.map((r) => (
+          <Chip key={r} label={`${r} days`} selected={range === r} onPress={() => setRange(r)} />
+        ))}
+      </View>
 
       {msg ? <Banner message={msg.text} tone={msg.ok ? "success" : "danger"} /> : null}
 
@@ -400,32 +449,204 @@ export default function Health() {
         </>
       ) : null}
 
-      {section === "activity" ? (
-        <Card className="gap-3">
-          <H2>Activity</H2>
-          <Field label="Steps so far today"><Input value={steps} onChangeText={setSteps} keyboardType="number-pad" /></Field>
-          <Button variant="secondary" title="Save steps" loading={busy} onPress={() => {
-            const p = stepsLogSchema.safeParse({ steps: Number(steps), logDate: today });
-            if (!p.success || steps === "") return setMsg({ text: "Enter a step count.", ok: false });
-            void run(() => addHealthMetric(supabase, { metricType: "steps", value: p.data.steps, unit: "steps", logDate: p.data.logDate }), "Steps saved.", today);
-            setSteps("");
-          }} />
-          <View className="flex-row gap-3">
-            <View className="flex-[2]"><Field label="Exercise"><Input value={workout} onChangeText={setWorkout} placeholder="Walk, gym…" /></Field></View>
-            <View className="flex-1"><Field label="Minutes"><Input value={minutes} onChangeText={setMinutes} keyboardType="number-pad" /></Field></View>
-          </View>
-          <Button variant="secondary" title="Add exercise" loading={busy} onPress={() => {
-            const p = exerciseLogSchema.safeParse({ workoutType: workout || "Workout", durationMinutes: Number(minutes), logDate: today });
-            if (!p.success) return setMsg({ text: "Enter exercise minutes.", ok: false });
-            void run(() => addWorkout(supabase, p.data), "Exercise saved.", today);
-            setWorkout("");
-            setMinutes("");
-          }} />
-          <Muted className="text-caption">Step and workout trends arrive with Analytics in Phase 4.</Muted>
-        </Card>
+      {history?.kind === "activity" ? (
+        <>
+          <Card className="gap-3">
+            <H2>Activity</H2>
+            <View className="flex-row gap-2">
+              <Stat label="Avg steps" value={history.data.stepStats.average === null ? null : Math.round(history.data.stepStats.average).toLocaleString()} sub={`${history.data.stepStats.loggedDays} days logged`} />
+              <Stat label="Step target" value={history.data.stepsTarget?.logged ? `${history.data.stepsTarget.met}/${history.data.stepsTarget.logged}` : null} sub={history.data.stepTarget ? `${history.data.stepTarget.toLocaleString()} a day` : "No target"} />
+              <Stat label="Exercise" value={history.data.totalExerciseMinutes === null ? null : `${history.data.totalExerciseMinutes} min`} sub={`${history.data.exerciseStats.loggedDays} active days`} />
+            </View>
+            {history.data.stepStats.loggedDays ? (
+              <TrendChart data={history.data.steps} kind="bar" colorToken="nutrition" target={history.data.stepTarget} label="Daily steps chart" />
+            ) : (
+              <Muted>No steps logged in this range yet.</Muted>
+            )}
+            {history.data.exerciseStats.loggedDays ? (
+              <TrendChart data={history.data.exercise} kind="bar" colorToken="activity" target={history.data.exerciseTargetMinutes} label="Daily exercise minutes chart" height={110} />
+            ) : null}
+          </Card>
+          <Card className="gap-3">
+            <H2>Log activity</H2>
+            {DayPicker}
+            <Field label="Steps for the day" hint="The highest count of each day is used."><Input value={steps} onChangeText={setSteps} keyboardType="number-pad" /></Field>
+            <Button variant="secondary" title="Save steps" loading={busy} onPress={() => {
+              const p = stepsLogSchema.safeParse({ steps: Number(steps), logDate: entryDate });
+              if (!p.success || steps === "") return setMsg({ text: "Enter a step count.", ok: false });
+              void run(() => addHealthMetric(supabase, { metricType: "steps", value: p.data.steps, unit: "steps", logDate: p.data.logDate }), "Steps saved.");
+              setSteps("");
+            }} />
+            <View className="flex-row gap-3">
+              <View className="flex-[2]"><Field label="Workout"><Input value={workout} onChangeText={setWorkout} placeholder="Walk, gym…" /></Field></View>
+              <View className="flex-1"><Field label="Minutes"><Input value={minutes} onChangeText={setMinutes} keyboardType="number-pad" /></Field></View>
+            </View>
+            <Button variant="secondary" title="Add workout" loading={busy} onPress={() => {
+              const p = exerciseLogSchema.safeParse({ workoutType: workout || "Workout", durationMinutes: Number(minutes), logDate: entryDate });
+              if (!p.success) return setMsg({ text: "Enter workout minutes.", ok: false });
+              void run(() => addWorkout(supabase, p.data), "Workout saved.");
+              setWorkout("");
+              setMinutes("");
+            }} />
+          </Card>
+          <Card>
+            <H2>Workouts</H2>
+            {history.data.workouts.slice(0, 15).map((w) => (
+              <EntryRow key={w.id} title={`${w.workout_type} · ${w.duration_minutes} min`} sub={shortDate(w.log_date)} onDelete={() => run(() => deleteWorkoutLog(supabase, w.id), "Workout removed.", w.log_date)} />
+            ))}
+            {!history.data.workouts.length ? <Muted className="py-2">No workouts in this range.</Muted> : null}
+          </Card>
+        </>
       ) : null}
 
-      {section !== "activity" && history === null ? <Muted>Loading…</Muted> : null}
+      {history?.kind === "vitals" ? (
+        <>
+          <Card className="gap-3">
+            <H2>Vitals</H2>
+            <View className="flex-row gap-2">
+              <Stat
+                label="Latest BP"
+                value={history.data.latestBloodPressure?.value_secondary != null ? `${Math.round(Number(history.data.latestBloodPressure.value))}/${Math.round(Number(history.data.latestBloodPressure.value_secondary))}` : null}
+                sub={history.data.latestBloodPressure ? shortDate(history.data.latestBloodPressure.log_date) : "No readings"}
+              />
+              <Stat label="Latest resting HR" value={history.data.latestHeartRate ? `${Math.round(Number(history.data.latestHeartRate.value))} bpm` : null} sub={history.data.latestHeartRate ? shortDate(history.data.latestHeartRate.log_date) : "No readings"} />
+            </View>
+            {history.data.systolicStats.loggedDays ? (
+              <>
+                <Muted className="text-caption">Systolic, daily average (mmHg)</Muted>
+                <TrendChart
+                  data={history.data.systolic}
+                  kind="line"
+                  colorToken="danger"
+                  domain={[Math.max(40, Math.floor(history.data.systolicStats.min! - 10)), Math.ceil(history.data.systolicStats.max! + 10)]}
+                  label="Systolic blood pressure chart"
+                  height={110}
+                />
+              </>
+            ) : null}
+            {history.data.heartRateStats.loggedDays ? (
+              <>
+                <Muted className="text-caption">Resting heart rate, daily average (bpm)</Muted>
+                <TrendChart
+                  data={history.data.heartRate}
+                  kind="line"
+                  colorToken="mental"
+                  domain={[Math.max(20, Math.floor(history.data.heartRateStats.min! - 5)), Math.ceil(history.data.heartRateStats.max! + 5)]}
+                  label="Resting heart rate chart"
+                  height={110}
+                />
+              </>
+            ) : null}
+            {!history.data.systolicStats.loggedDays && !history.data.heartRateStats.loggedDays ? <Muted>No readings in this range yet.</Muted> : null}
+          </Card>
+          <Card className="gap-3">
+            <H2>Add a reading</H2>
+            {DayPicker}
+            <View className="flex-row gap-3">
+              <View className="flex-1"><Field label="Systolic (top)"><Input value={systolic} onChangeText={setSystolic} keyboardType="number-pad" /></Field></View>
+              <View className="flex-1"><Field label="Diastolic (bottom)"><Input value={diastolic} onChangeText={setDiastolic} keyboardType="number-pad" /></Field></View>
+            </View>
+            <Button title="Save blood pressure" loading={busy} onPress={() => {
+              const p = bloodPressureSchema.safeParse({ systolic: Number(systolic), diastolic: Number(diastolic), logDate: entryDate });
+              if (!p.success || !systolic || !diastolic) return setMsg({ text: p.success ? "Enter both numbers." : p.error.issues[0]?.message ?? "Check the numbers.", ok: false });
+              setVitalsAlert(bloodPressureAlert(p.data.systolic, p.data.diastolic));
+              void run(() => addHealthMetric(supabase, { metricType: "blood_pressure_mmhg", value: p.data.systolic, valueSecondary: p.data.diastolic, unit: "mmHg", logDate: p.data.logDate }), "Blood pressure saved.");
+              setSystolic("");
+              setDiastolic("");
+            }} />
+            <Field label="Resting heart rate (bpm)"><Input value={bpm} onChangeText={setBpm} keyboardType="number-pad" /></Field>
+            <Button variant="secondary" title="Save heart rate" loading={busy} onPress={() => {
+              const p = restingHeartRateSchema.safeParse({ bpm: Number(bpm), logDate: entryDate });
+              if (!p.success || !bpm) return setMsg({ text: "Enter 20 to 250 bpm.", ok: false });
+              setVitalsAlert(restingHeartRateAlert(p.data.bpm));
+              void run(() => addHealthMetric(supabase, { metricType: "resting_heart_rate_bpm", value: p.data.bpm, unit: "bpm", logDate: p.data.logDate }), "Heart rate saved.");
+              setBpm("");
+            }} />
+            <AlertNote alert={vitalsAlert} />
+          </Card>
+          <Card>
+            <H2>Readings</H2>
+            {history.data.entries.slice(0, 15).map((e) => (
+              <EntryRow
+                key={e.id}
+                title={e.metric_type === "blood_pressure_mmhg" ? `${Math.round(Number(e.value))}/${Math.round(Number(e.value_secondary))} mmHg` : `${Math.round(Number(e.value))} bpm resting`}
+                sub={shortDate(e.log_date)}
+                onDelete={() => run(() => deleteHealthMetric(supabase, e.id), "Reading removed.", e.log_date)}
+              />
+            ))}
+            {!history.data.entries.length ? <Muted className="py-2">No readings in this range.</Muted> : null}
+            <Muted className="pt-2 text-caption">{VITALS_DISCLAIMER}</Muted>
+          </Card>
+        </>
+      ) : null}
+
+      {history?.kind === "body" ? (
+        <>
+          <Card className="gap-3">
+            <H2>Body measurements</H2>
+            <View className="flex-row flex-wrap gap-2">
+              {BODY_MEASUREMENTS.map((t) => <Chip key={t} label={BODY_MEASUREMENT_LABELS[t]} selected={bodyType === t} onPress={() => setBodyType(t)} />)}
+            </View>
+            {(() => {
+              const m = history.data.measurements.find((x) => x.type === bodyType)!;
+              const conv = (v: number) => (bodyType === "body_fat_pct" || !imperial ? v : cmToIn(v));
+              const vals = m.daily.map((p) => p.value).filter((v): v is number => v !== null).map(conv);
+              return (
+                <>
+                  <View className="flex-row gap-2">
+                    <Stat label="Latest" value={m.latest ? formatBodyMeasurement(bodyType, m.latest.value, units) : null} sub={m.latest ? shortDate(m.latest.date) : "Not measured"} />
+                    <Stat
+                      label="Change"
+                      value={m.change === null ? null : `${m.change > 0 ? "+" : ""}${conv(m.change).toFixed(1)}`}
+                      sub={m.change === null ? "Needs 2 days" : `${bodyType === "body_fat_pct" ? "points" : imperial ? "in" : "cm"} in ${range} days`}
+                    />
+                  </View>
+                  {vals.length ? (
+                    <TrendChart
+                      data={m.daily.map((p) => ({ date: p.date, value: p.value === null ? null : conv(p.value) }))}
+                      kind="line"
+                      colorToken="personal"
+                      domain={[Math.floor(Math.min(...vals) - 2), Math.ceil(Math.max(...vals) + 2)]}
+                      label={`${BODY_MEASUREMENT_LABELS[bodyType]} chart`}
+                    />
+                  ) : (
+                    <Muted>No {BODY_MEASUREMENT_LABELS[bodyType].toLowerCase()} measurements in this range yet.</Muted>
+                  )}
+                </>
+              );
+            })()}
+          </Card>
+          <Card className="gap-3">
+            <H2>Add {BODY_MEASUREMENT_LABELS[bodyType].toLowerCase()}</H2>
+            {DayPicker}
+            <Field label={`Value (${bodyType === "body_fat_pct" ? "%" : imperial ? "in" : "cm"})`}>
+              <Input value={bodyValue} onChangeText={setBodyValue} keyboardType="decimal-pad" />
+            </Field>
+            <Button title="Save measurement" loading={busy} onPress={() => {
+              const raw = Number(bodyValue);
+              const value = bodyType !== "body_fat_pct" && imperial ? Math.round(inToCm(raw) * 10) / 10 : raw;
+              const p = bodyMeasurementSchema.safeParse({ type: bodyType, value, logDate: entryDate });
+              if (!p.success || !bodyValue) return setMsg({ text: p.success ? "Enter a value." : p.error.issues[0]?.message ?? "Check the value.", ok: false });
+              void run(() => addHealthMetric(supabase, { metricType: p.data.type, value: p.data.value, unit: p.data.type === "body_fat_pct" ? "%" : "cm", logDate: p.data.logDate }), "Measurement saved.");
+              setBodyValue("");
+            }} />
+          </Card>
+          <Card>
+            <H2>Measurements</H2>
+            {history.data.entries.slice(0, 15).map((e) => (
+              <EntryRow
+                key={e.id}
+                title={`${BODY_MEASUREMENT_LABELS[e.metric_type as BodyMeasurement]} · ${formatBodyMeasurement(e.metric_type as BodyMeasurement, Number(e.value), units)}`}
+                sub={shortDate(e.log_date)}
+                onDelete={() => run(() => deleteHealthMetric(supabase, e.id), "Measurement removed.", e.log_date)}
+              />
+            ))}
+            {!history.data.entries.length ? <Muted className="py-2">No measurements in this range.</Muted> : null}
+          </Card>
+        </>
+      ) : null}
+
+      {history === null ? <Muted>Loading…</Muted> : null}
       <Muted className="text-caption">LIFEOS does not provide medical advice.</Muted>
     </Screen>
   );

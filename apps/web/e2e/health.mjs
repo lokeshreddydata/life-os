@@ -122,10 +122,69 @@ await stat("Average mood").getByText("2.0/5").waitFor();
 await shot("p2-05-mind");
 step("mood: check-ins saved, averages shown, gentle support note after a low stretch");
 
-// 6. Hub now filled; sidebar highlights; dark + mobile render.
+// 6. Activity: steps (highest of the day) and a workout.
+await page.goto(`${BASE}/health/activity`);
+await page.getByLabel("Steps for the day").fill("4200");
+await page.getByRole("button", { name: "Save steps" }).click();
+await page.getByText("Steps saved.").waitFor();
+await page.getByLabel("Steps for the day").fill("8600");
+await page.getByRole("button", { name: "Save steps" }).click();
+await page.waitForFunction(() => document.body.innerText.includes("8,600 steps"));
+await stat("Average steps").getByText("8,600", { exact: true }).waitFor();
+await page.getByLabel("Workout", { exact: true }).fill("Run");
+await page.getByLabel("Minutes").fill("35");
+await page.getByLabel("Intensity").selectOption("moderate");
+await page.getByRole("button", { name: "Add workout" }).click();
+await page.getByText("Run · 35 min").waitFor();
+await stat("Exercise").getByText("35 min", { exact: true }).waitFor();
+await shot("p2-09-activity");
+step("activity: highest step count per day, workout minutes");
+
+// 7. Vitals: normal reading, then a very high one shows the urgent safety prompt.
+await page.goto(`${BASE}/health/vitals`);
+await page.getByLabel("Systolic (top)").fill("118");
+await page.getByLabel("Diastolic (bottom)").fill("76");
+await page.getByLabel("Pulse (optional)").fill("64");
+await page.getByRole("button", { name: "Add reading" }).first().click();
+await page.getByText("Blood pressure saved.").waitFor();
+assert.equal(await page.getByText("This reading is very high").count(), 0, "no alert for a normal reading");
+await page.getByText("64 bpm resting").waitFor(); // pulse stored as heart-rate reading
+await page.getByLabel("Systolic (top)").fill("80");
+await page.getByLabel("Diastolic (bottom)").fill("120");
+await page.getByRole("button", { name: "Add reading" }).first().click();
+await page.getByText("The bottom number should be lower than the top number.").waitFor();
+await page.getByLabel("Systolic (top)").fill("186");
+await page.getByLabel("Diastolic (bottom)").fill("112");
+await page.getByRole("button", { name: "Add reading" }).first().click();
+await page.getByText("This reading is very high").first().waitFor();
+await page.getByLabel("Resting heart rate (bpm)").fill("58");
+await page.getByRole("button", { name: "Add reading" }).nth(1).click();
+await page.getByText("Heart rate saved.").waitFor();
+await stat("Average resting heart rate").getByText("61 bpm", { exact: true }).waitFor();
+await shot("p2-10-vitals");
+step("vitals: blood pressure + pulse, validation, urgent prompt for 186/112, resting heart rate");
+
+// 8. Body measurements.
+await page.goto(`${BASE}/health/body`);
+await page.getByLabel("Value (cm)").fill("84.5");
+await page.getByLabel("Date", { exact: true }).fill(localDate(-14));
+await page.getByRole("button", { name: "Add measurement" }).click();
+await page.getByText("Measurement saved.").waitFor();
+await page.getByLabel("Value (cm)").fill("82");
+await page.getByLabel("Date", { exact: true }).fill(localDate(0));
+await page.getByRole("button", { name: "Add measurement" }).click();
+await page.waitForFunction(() => document.body.innerText.includes("-2.5 cm"));
+await page.getByLabel("Measurement").selectOption("body_fat_pct");
+await page.getByLabel("Value (%)").fill("90");
+await page.getByRole("button", { name: "Add measurement" }).click();
+await page.getByText("Enter 2 to 75%.").waitFor();
+await shot("p2-11-body");
+step("body: waist trend (-2.5 cm), body-fat range validation");
+
+// 9. Hub now filled; sidebar highlights; dark + mobile render.
 await page.goto(`${BASE}/health?range=30`);
-await page.getByText("Average over 1 logged night", { exact: true }).waitFor();
-assert.equal(await page.locator(".recharts-surface").count() >= 4, true, "four charts on the hub");
+await page.getByText("Average over 1 logged night", { exact: true }).waitFor({ timeout: 8000 }).catch(async (e) => { await shot("p2-debug-hub"); throw e; });
+assert.equal(await page.locator(".recharts-surface").count(), 7, "seven charts on the hub");
 await shot("p2-06-hub-filled");
 await page.evaluate(() => {
   document.documentElement.classList.add("dark");
@@ -140,7 +199,7 @@ await mp.locator(".recharts-surface").first().waitFor();
 const overflow = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 assert.ok(overflow <= 1, `no horizontal overflow on mobile (got ${overflow}px)`);
 await shot("p2-08-sleep-mobile", mp);
-step("hub shows all four charts; dark theme and mobile layout render without overflow");
+step("hub shows all seven charts; dark theme and mobile layout render without overflow");
 
 assert.deepEqual(errors, [], `page errors: ${errors.join("; ")}`);
 console.log("\nPhase 2 health e2e passed.");
