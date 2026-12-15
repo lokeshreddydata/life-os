@@ -6,11 +6,12 @@ import { ChevronsLeft, ChevronsRight, LogOut } from "lucide-react";
 import { signOut } from "@/actions/auth";
 import { cn } from "@/lib/cn";
 import { Logo } from "./logo";
-import { NAV } from "./nav";
+import { activeHref, NAV } from "./nav";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export function Sidebar({ name, email }: { name: string; email: string | null }) {
   const pathname = usePathname();
+  const current = activeHref(pathname);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted preference after hydration
@@ -45,7 +46,7 @@ export function Sidebar({ name, email }: { name: string; email: string | null })
       )}
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2" aria-label="Main">
         {NAV.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const active = item.href === current;
           const Icon = item.icon;
           const content = (
             <>

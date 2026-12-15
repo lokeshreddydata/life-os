@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 const TABS = [
   { label: "Home", href: "/dashboard", icon: Home },
   { label: "Habits", href: "/habits", icon: ListChecks },
-  { label: "Health", href: "/health", icon: Activity, phase: 2 },
+  { label: "Health", href: "/health", icon: Activity },
   { label: "AI", href: "/ai", icon: Bot, phase: 5 },
   { label: "Profile", href: "/settings", icon: UserRound },
 ];
