@@ -1,0 +1,23 @@
+{
+  "name": "lifeos",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LIFEOS: AI-powered personal health, habit and lifestyle operating system",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=20.19" },
+  "scripts": {
+    "dev:web": "pnpm --filter @lifeos/web dev",
+    "dev:mobile": "pnpm --filter @lifeos/mobile start",
+    "android": "pnpm --filter @lifeos/mobile android",
+    "build:web": "pnpm --filter @lifeos/web build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "lint": "pnpm --filter @lifeos/web lint",
+    "test": "pnpm -r --if-present test",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "db:types": "supabase gen types typescript --local > packages/types/src/database.generated.ts",
+    "test:integration": "pnpm --filter @lifeos/database test:integration"
+  }
+}

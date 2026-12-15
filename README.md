@@ -1,0 +1,107 @@
+# LIFEOS
+
+**Take Control. Track Progress. Transform Life.**
+
+LIFEOS is a private, AI-ready personal operating system for habits, health, sleep, nutrition, mental wellness and goals. One Supabase backend serves a Next.js web app and an Expo (React Native) Android app.
+
+> Status: **Phase 1 complete** (setup, architecture, database, auth, design system) plus the first functional dashboard. See [Roadmap](#roadmap) for what is next.
+
+## Monorepo layout
+
+```
+lifeos/
+├── apps/
+│   ├── web/                 Next.js 16 (App Router) + Tailwind v4 + Recharts
+│   └── mobile/              Expo SDK 58 + Expo Router + NativeWind
+├── packages/
+│   ├── types/               Generated Supabase types + domain constants
+│   ├── validation/          Zod schemas shared by web, mobile and functions
+│   ├── business-logic/      Score, BMI, sleep, habit scheduling/streaks, dates, briefing
+│   ├── database/            Typed data-access layer used by both apps
+│   └── shared-ui/           Design tokens (light/dark), tokens.css, NativeWind preset
+├── supabase/
+│   ├── migrations/          6 SQL migrations (22 tables + RLS + storage)
+│   ├── functions/           Edge Functions: ai-assistant, export-data, delete-account
+│   ├── tests/database/      pgTAP tests (RLS, constraints)
+│   ├── config.jsonc
+│   └── seed.sql             Intentionally empty of user data
+└── docs/                    architecture.md, database.md, api.md, privacy.md
+```
+
+## Requirements
+
+- Node.js ≥ 20.19 (developed on 22), pnpm 10 (`corepack enable`)
+- Docker (for the local Supabase stack) and the Supabase CLI (`npm i -g supabase`)
+- Android: Android Studio emulator or a phone with a development build; EAS CLI for cloud builds
+
+## Getting started (local)
+
+```bash
+pnpm install
+pnpm db:start                 # starts local Supabase in Docker, applies migrations
+supabase status -o env        # shows API_URL, PUBLISHABLE_KEY, ANON_KEY
+```
+
+Create env files from the examples and paste the values:
+
+| File | Variables |
+| --- | --- |
+| `apps/web/.env.local` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` |
+| `apps/mobile/.env` | `EXPO_PUBLIC_SUPABASE_URL` (use `http://10.0.2.2:54321` on the Android emulator, or your LAN IP on a phone), `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `EXPO_PUBLIC_SITE_URL` |
+| `supabase/functions/.env` | `OPENAI_API_KEY` (optional), `OPENAI_MODEL`, rate limits, allowed origins |
+
+Secrets (`SUPABASE_SERVICE_ROLE_KEY`, `OPENAI_API_KEY`) are only ever used inside Edge Functions. They never go in `NEXT_PUBLIC_*` or `EXPO_PUBLIC_*` variables.
+
+### Run the web app
+
+```bash
+supabase functions serve      # export / delete-account / AI endpoints (separate terminal)
+pnpm dev:web                  # http://localhost:3000
+# production build
+pnpm build:web && pnpm --filter @lifeos/web start
+```
+
+### Run on Android
+
+```bash
+cd apps/mobile
+npx expo start                # press "a" for the Android emulator
+# or a full native dev build (needed for SecureStore etc. outside Expo Go)
+npx expo run:android
+# cloud builds with EAS
+npx eas-cli@latest build --platform android --profile preview
+```
+
+### Tests
+
+```bash
+pnpm test                     # unit tests (business-logic, validation, shared-ui)
+pnpm db:test                  # pgTAP: RLS isolation + constraints (needs db:start)
+SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=... pnpm test:integration   # live data-flow tests
+pnpm typecheck && pnpm lint
+pnpm --filter @lifeos/web test:e2e   # browser smoke test against a running web app (CHROME_PATH optional)
+```
+
+## What works today
+
+- **Auth** (web + mobile): email sign-up, sign-in, sign-out, password reset (email link → web), session persistence (cookies on web, OS keystore on Android), route protection.
+- **Onboarding**: name (required); date of birth, height, weight optional; units; timezone (auto-detected); sleep, water, step and exercise targets; fitness goals; starter habits.
+- **Home dashboard**: greeting by local time, date, rule-based daily briefing, daily LIFEOS score with category breakdown and explanation, habit completion %, weight (+change), BMI (screening disclaimer), water, sleep, steps, exercise, mood, today's habits with Done/Partly/Skip/N/A and streaks, quick logging, today's goals/tasks, weekly performance chart. Empty states for new accounts. Every number comes from the database.
+- **Habits**: create, edit, archive/restore, delete; daily / specific weekdays / N times per week / every N days; categories; reminder time (stored; push delivery in Phase 6); streaks; 30-day history and completion rate; duplicate protection.
+- **Settings** (web): profile, units, timezone, theme, targets, score weights, AI consent, JSON data export, account deletion.
+- **Mobile**: Home, Habits (+ form), Health (weight, sleep, steps, exercise logging), AI (calls the Edge Function), Profile (privacy, sign out, delete account). Light and dark follow the device.
+- **Edge Functions**: `export-data`, `delete-account`, `ai-assistant` (consent check, per-user rate limits, data minimisation, urgent-symptom escalation, structured JSON). AI needs `OPENAI_API_KEY`; without it the function returns a clear 503.
+
+## Roadmap
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Setup, architecture, auth, database, design system | ✅ done |
+| 2 | Dashboard ✅, habits ✅; dedicated Sleep, Hydration, Weight and Mood screens with history charts | partly done |
+| 3 | Nutrition, workouts, discipline trackers, goals | tables ready |
+| 4 | Analytics (7d → 1y, custom), reports, Health Connect | tables ready |
+| 5 | AI assistant UI on web, daily/weekly AI briefings | function ready |
+| 6 | Push notifications, security testing, optimisation | reminders table ready |
+| 7 | Android release build (EAS), Vercel deploy | configs ready |
+
+See [docs/architecture.md](docs/architecture.md) for details and the remaining-work list.

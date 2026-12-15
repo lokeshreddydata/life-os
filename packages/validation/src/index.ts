@@ -1,0 +1,171 @@
+/**
+ * Input validation shared by web, mobile and Edge Functions. The database
+ * enforces the same limits with CHECK constraints; validating here gives
+ * friendly messages before a request is sent.
+ */
+import { z } from "zod";
+import { HABIT_CATEGORIES, HABIT_FREQUENCIES, HABIT_LOG_STATUSES, SCORE_CATEGORIES } from "@lifeos/types";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use the format YYYY-MM-DD");
+const timeHHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use the format HH:MM");
+const timezone = z.string().refine((tz) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}, "Unknown timezone");
+const rating = z.number().int().min(1).max(5);
+const optionalNumber = <T extends z.ZodNumber>(schema: T) => schema.nullable().optional();
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+export const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address");
+export const passwordSchema = z
+  .string()
+  .min(8, "Use at least 8 characters")
+  .max(72, "Use at most 72 characters");
+
+export const signInSchema = z.object({ email: emailSchema, password: z.string().min(1, "Enter your password") });
+export const signUpSchema = z.object({
+  displayName: z.string().trim().min(1, "Tell us what to call you").max(80),
+  email: emailSchema,
+  password: passwordSchema,
+});
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export const updatePasswordSchema = z
+  .object({ password: passwordSchema, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { message: "Passwords do not match", path: ["confirm"] });
+
+// ---------------------------------------------------------------------------
+// Profile & onboarding
+// ---------------------------------------------------------------------------
+export const scoreWeightsSchema = z
+  .object(Object.fromEntries(SCORE_CATEGORIES.map((k) => [k, z.number().min(0).max(100)])) as Record<
+    (typeof SCORE_CATEGORIES)[number],
+    z.ZodNumber
+  >)
+  .refine((w) => Object.values(w).some((v) => v > 0), "At least one weight must be above zero");
+
+export const onboardingSchema = z.object({
+  displayName: z.string().trim().min(1, "Tell us what to call you").max(80),
+  dateOfBirth: isoDate.nullable().optional(),
+  heightCm: optionalNumber(z.number().min(50, "Height looks too low").max(272, "Height looks too high")),
+  weightKg: optionalNumber(z.number().min(20, "Weight looks too low").max(400, "Weight looks too high")),
+  unitSystem: z.enum(["metric", "imperial"]),
+  timezone,
+  sleepTargetMinutes: z.number().int().min(180).max(900),
+  waterTargetMl: z.number().int().min(250).max(10000),
+  stepTarget: optionalNumber(z.number().int().min(100).max(100000)),
+  exerciseTargetMinutes: optionalNumber(z.number().int().min(5).max(600)),
+  fitnessGoals: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  starterHabits: z.array(z.string().trim().min(1).max(120)).max(10).default([]),
+});
+export type OnboardingInput = z.infer<typeof onboardingSchema>;
+
+export const profileUpdateSchema = z.object({
+  displayName: z.string().trim().min(1).max(80).optional(),
+  dateOfBirth: isoDate.nullable().optional(),
+  heightCm: optionalNumber(z.number().min(50).max(272)),
+  unitSystem: z.enum(["metric", "imperial"]).optional(),
+  timezone: timezone.optional(),
+  theme: z.enum(["system", "light", "dark"]).optional(),
+  sleepTargetMinutes: optionalNumber(z.number().int().min(180).max(900)),
+  waterTargetMl: optionalNumber(z.number().int().min(250).max(10000)),
+  stepTarget: optionalNumber(z.number().int().min(100).max(100000)),
+  exerciseTargetMinutes: optionalNumber(z.number().int().min(5).max(600)),
+  calorieTarget: optionalNumber(z.number().int().min(500).max(10000)),
+  proteinTargetG: optionalNumber(z.number().int().min(1).max(1000)),
+  scoreWeights: scoreWeightsSchema.optional(),
+  aiEnabled: z.boolean().optional(),
+  aiIncludeJournal: z.boolean().optional(),
+});
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+
+// ---------------------------------------------------------------------------
+// Habits
+// ---------------------------------------------------------------------------
+export const habitSchema = z
+  .object({
+    name: z.string().trim().min(1, "Give the habit a name").max(120),
+    description: z.string().trim().max(1000).nullable().optional(),
+    category: z.enum(HABIT_CATEGORIES),
+    frequency: z.enum(HABIT_FREQUENCIES),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).default([]),
+    timesPerWeek: optionalNumber(z.number().int().min(1).max(7)),
+    intervalDays: optionalNumber(z.number().int().min(2).max(365)),
+    startDate: isoDate.optional(),
+    targetValue: optionalNumber(z.number().positive().max(100000)),
+    targetUnit: z.string().trim().max(30).nullable().optional(),
+    reminderEnabled: z.boolean().default(false),
+    reminderTime: timeHHMM.nullable().optional(),
+    goalId: z.string().uuid().nullable().optional(),
+  })
+  .superRefine((h, ctx) => {
+    if (h.frequency === "weekdays" && h.weekdays.length === 0)
+      ctx.addIssue({ code: "custom", path: ["weekdays"], message: "Pick at least one day" });
+    if (h.frequency === "weekly" && !h.timesPerWeek)
+      ctx.addIssue({ code: "custom", path: ["timesPerWeek"], message: "How many times per week?" });
+    if (h.frequency === "custom" && !h.intervalDays)
+      ctx.addIssue({ code: "custom", path: ["intervalDays"], message: "Repeat every how many days?" });
+    if (h.reminderEnabled && !h.reminderTime)
+      ctx.addIssue({ code: "custom", path: ["reminderTime"], message: "Choose a reminder time" });
+  });
+export type HabitInput = z.infer<typeof habitSchema>;
+
+export const habitLogSchema = z.object({
+  habitId: z.string().uuid(),
+  logDate: isoDate,
+  status: z.enum(HABIT_LOG_STATUSES),
+  value: optionalNumber(z.number().min(0).max(100000)),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+export type HabitLogInput = z.infer<typeof habitLogSchema>;
+
+// ---------------------------------------------------------------------------
+// Quick logs
+// ---------------------------------------------------------------------------
+export const waterLogSchema = z.object({ amountMl: z.number().int().min(1).max(5000), logDate: isoDate });
+export const weightLogSchema = z.object({ weightKg: z.number().min(20).max(400), logDate: isoDate });
+export const stepsLogSchema = z.object({ steps: z.number().int().min(0).max(200000), logDate: isoDate });
+export const exerciseLogSchema = z.object({
+  workoutType: z.string().trim().min(1).max(60),
+  durationMinutes: z.number().int().min(1).max(1440),
+  intensity: z.enum(["low", "moderate", "high"]).nullable().optional(),
+  logDate: isoDate,
+});
+export const sleepLogSchema = z.object({
+  wakeDate: isoDate,
+  bedtime: timeHHMM,
+  wakeTime: timeHHMM,
+  quality: rating.nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+export const moodLogSchema = z.object({
+  logDate: isoDate,
+  mood: rating,
+  stress: rating.nullable().optional(),
+  energy: rating.nullable().optional(),
+  meditationMinutes: optionalNumber(z.number().int().min(0).max(1440)),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+export const taskSchema = z.object({
+  title: z.string().trim().min(1, "Add a title").max(200),
+  dueDate: isoDate.nullable().optional(),
+  priority: z.enum(["low", "medium", "high"]).default("medium"),
+  goalId: z.string().uuid().nullable().optional(),
+});
+
+/** Flattens zod issues into { field: message } for forms. */
+export function fieldErrors(error: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.join(".") || "_form";
+    if (!out[key]) out[key] = issue.message;
+  }
+  return out;
+}
+
+export { z };

@@ -1,0 +1,83 @@
+import { useState } from "react";
+import { Alert, Switch, Text, View } from "react-native";
+import { formatDuration, formatHeight, formatVolume } from "@lifeos/business-logic";
+import { updateProfile } from "@lifeos/database";
+import { Banner, Button, Card, H1, H2, Input, Muted, Screen } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { supabase } from "@/lib/supabase";
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-row justify-between py-1.5">
+      <Text className="text-[14px] text-text-muted">{label}</Text>
+      <Text className="text-[14px] text-text">{value}</Text>
+    </View>
+  );
+}
+
+export default function Profile() {
+  const { session, profile, refreshProfile } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  if (!profile) return null;
+  const units = profile.unit_system as "metric" | "imperial";
+
+  async function toggleAi(v: boolean) {
+    try {
+      await updateProfile(supabase, { aiEnabled: v });
+      await refreshProfile();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save.");
+    }
+  }
+
+  async function deleteAccount() {
+    setDeleting(true);
+    const { error: e } = await supabase.functions.invoke("delete-account", { body: { confirm: "DELETE" } });
+    setDeleting(false);
+    if (e) return setError("Account deletion failed. Please try again.");
+    await supabase.auth.signOut();
+  }
+
+  return (
+    <Screen>
+      <View className="pt-2">
+        <H1>{profile.display_name ?? "Profile"}</H1>
+        <Muted>{session?.user.email ?? ""}</Muted>
+      </View>
+      <Banner message={error} />
+      <Card>
+        <H2>Profile & targets</H2>
+        <Row label="Units" value={units === "metric" ? "Metric" : "Imperial"} />
+        <Row label="Timezone" value={profile.timezone} />
+        <Row label="Height" value={profile.height_cm ? formatHeight(Number(profile.height_cm), units) : "Not set"} />
+        <Row label="Water target" value={profile.water_target_ml ? formatVolume(profile.water_target_ml, units) : "Not set"} />
+        <Row label="Sleep target" value={profile.sleep_target_minutes ? formatDuration(profile.sleep_target_minutes) : "Not set"} />
+        <Row label="Step target" value={profile.step_target?.toLocaleString() ?? "Not set"} />
+        <Row label="Exercise target" value={profile.exercise_target_minutes ? `${profile.exercise_target_minutes} min` : "Not set"} />
+        <Muted className="mt-2 text-caption">Edit targets, score weights and units in Settings on the web app.</Muted>
+      </Card>
+      <Card className="gap-2">
+        <H2>Privacy</H2>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="flex-1 text-[14px] text-text">Enable LIFEOS Intelligence (AI reads daily summaries and habit names)</Text>
+          <Switch value={profile.ai_enabled} onValueChange={toggleAi} />
+        </View>
+      </Card>
+      <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
+      <Card className="gap-3 border-danger/30">
+        <H2>Delete account</H2>
+        <Muted>Permanently deletes your account and all data. Type DELETE to confirm.</Muted>
+        <Input value={confirm} onChangeText={setConfirm} autoCapitalize="characters" />
+        <Button
+          title="Delete permanently"
+          variant="danger"
+          loading={deleting}
+          disabled={confirm !== "DELETE"}
+          onPress={() => Alert.alert("Delete everything?", "This cannot be undone.", [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: deleteAccount }])}
+        />
+      </Card>
+    </Screen>
+  );
+}
