@@ -216,7 +216,7 @@ export function SettingsView({ profile, email }: { profile: Profile; email: stri
             <span>
               <span className="block text-[14px] font-medium">Enable LIFEOS Intelligence</span>
               <span className="block text-[13px] text-text-muted">
-                Allows the AI assistant to read daily summaries (scores, sleep, water, steps, mood) and habit names to answer your questions. Off by default.
+                Lets the AI assistant read daily totals for the period you ask about (sleep, water, steps, exercise, weight, mood, calories, habit check-ins), your habit names, goal titles and targets. Notes, meal descriptions and health records are never sent. Off by default.
               </span>
             </span>
             <input type="checkbox" name="aiEnabled" defaultChecked={profile.ai_enabled} className="mt-1 h-4 w-4 accent-[var(--color-accent)]" />
@@ -224,7 +224,7 @@ export function SettingsView({ profile, email }: { profile: Profile; email: stri
           <label className="flex items-start justify-between gap-4 rounded-xl border border-border p-3.5">
             <span>
               <span className="block text-[14px] font-medium">Include journal entries in AI analysis</span>
-              <span className="block text-[13px] text-text-muted">Off by default. Even when on, only what a question needs is sent.</span>
+              <span className="block text-[13px] text-text-muted">Off by default. When on, entries from the period you ask about (up to 10, shortened) are sent only when your question is about your journal, feelings or gratitude.</span>
             </span>
             <input type="checkbox" name="aiIncludeJournal" defaultChecked={profile.ai_include_journal} className="mt-1 h-4 w-4 accent-[var(--color-accent)]" />
           </label>

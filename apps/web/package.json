@@ -11,7 +11,8 @@
     "test:e2e": "node e2e/smoke.mjs",
     "test:e2e:health": "node e2e/health.mjs",
     "test:e2e:lifestyle": "node e2e/lifestyle.mjs",
-    "test:e2e:analytics": "node e2e/analytics.mjs"
+    "test:e2e:analytics": "node e2e/analytics.mjs",
+    "test:e2e:ai": "node e2e/ai.mjs"
   },
   "dependencies": {
     "@lifeos/business-logic": "workspace:*",

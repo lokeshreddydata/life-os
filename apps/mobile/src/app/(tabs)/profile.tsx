@@ -24,9 +24,9 @@ export default function Profile() {
   if (!profile) return null;
   const units = profile.unit_system as "metric" | "imperial";
 
-  async function toggleAi(v: boolean) {
+  async function toggleAi(v: boolean, key: "aiEnabled" | "aiIncludeJournal" = "aiEnabled") {
     try {
-      await updateProfile(supabase, { aiEnabled: v });
+      await updateProfile(supabase, { [key]: v });
       await refreshProfile();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save.");
@@ -95,8 +95,12 @@ export default function Profile() {
       <Card className="gap-2">
         <H2>Privacy</H2>
         <View className="flex-row items-center justify-between gap-3">
-          <Text className="flex-1 text-[14px] text-text">Enable LIFEOS Intelligence (AI reads daily summaries and habit names)</Text>
-          <Switch value={profile.ai_enabled} onValueChange={toggleAi} />
+          <Text className="flex-1 text-[14px] text-text">Enable LIFEOS Intelligence (sends a short summary of your tracked numbers, habit and goal names when you ask)</Text>
+          <Switch accessibilityLabel="Enable LIFEOS Intelligence" value={profile.ai_enabled} onValueChange={(v) => toggleAi(v)} />
+        </View>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className="flex-1 text-[14px] text-text">Let it read recent journal entries when I ask about my journal</Text>
+          <Switch accessibilityLabel="Allow journal access" value={profile.ai_include_journal} disabled={!profile.ai_enabled} onValueChange={(v) => toggleAi(v, "aiIncludeJournal")} />
         </View>
       </Card>
       <Button title="Sign out" variant="secondary" onPress={() => supabase.auth.signOut()} />
