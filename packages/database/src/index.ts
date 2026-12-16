@@ -5,3 +5,5 @@ export * from "./tracking";
 export * from "./dashboard";
 export * from "./history";
 export * from "./lifestyle";
+export * from "./analytics";
+export * from "./records";

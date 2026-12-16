@@ -118,9 +118,32 @@ Score = earned points / points of eligible categories × 100, or "not enough dat
 | Mobile: typecheck, Android bundle export, all four screens driven in the web build (meal, tracker log, goal + progress, gratitude + search) | ✅ |
 | Mobile on a real Android device / emulator | ❌ not available in the build environment |
 
+## Phase 4: analytics, reports, exports, health records
+
+- Web: `/analytics` (7 days, 30 days, 90 days, 6 months, 1 year, or a custom range up to two years), `/analytics/reports` (weekly and monthly, with previous/next), `/records` and `/records/[id]`. Mobile: Analytics, Reports and Health records screens, opened from the Profile tab.
+- Data: `packages/database/src/analytics.ts` (`getDailyMetrics`, `getAnalytics`, `getPeriodReport`, `getExportRows`) on `packages/business-logic/src/analytics.ts` (ranges, weekly/monthly buckets, comparisons, highlights, CSV; pure and unit tested). Every metric is computed from the logged rows, not from cached summaries, except the LIFEOS score, which exists only for days the dashboard calculated it.
+- Long ranges read all rows in pages of 1,000 (`selectAll`), because PostgREST silently caps a response at `max_rows`.
+- Rules: each range is compared with the same number of days just before it; a comparison needs data in both. Charts over 92 days use weekly points, over 400 days monthly points, each the average of the logged days in it. Habit completion is null on days with no check-ins at all (not 0%), and archived habits count only before they were archived. Highlights are rule-based, encouraging, and skip metrics without data.
+- Exports: CSV (`/api/export/csv`, one row per day, empty cells for unlogged values, formula-like text neutralised, UTF-8 BOM for Excel) and PDF (`/api/export/report`, rendered on the server with pdf-lib). The PDF uses the standard Helvetica font, so emoji or non-Latin text in habit names print as "?"; the on-screen report's Print button ("Save as PDF") keeps every character. On mobile, reports are rendered with expo-print and shared, and CSVs go to the share sheet.
+- Health records: files go to the private `health-records` bucket under `<user id>/<uuid>-<safe name>`. The file type is checked from its first bytes (PDF, JPEG, PNG, WebP, HEIC, plain text; HTML/SVG disguised as text is refused), up to 25 MB. On web, files are streamed through `/api/records/[id]/file` with the user's own session, `Cache-Control: no-store` and `nosniff`, so no storage URL ever reaches the browser; only that route may be framed (for the PDF preview). On mobile, a 60-second signed URL downloads the file into the app cache and opens the system viewer. Deleting a record deletes the row and then the file. Records are not sent to the AI.
+- Server action uploads allow 26 MB (`experimental.serverActions.bodySizeLimit` and `proxyClientMaxBodySize` in `next.config.ts`).
+
+### Verification done in Phase 4
+
+| Check | Result |
+| --- | --- |
+| Unit tests (59 business-logic incl. ranges, buckets, comparisons, highlights, CSV, formatting; 12 validation incl. file sniffing and record metadata) | ✅ |
+| Integration tests vs live local Supabase (16, incl. 4 new: 1,100-row paging over a year, null habit days and CSV gaps, weekly report, records upload/search/download/isolation/public-URL refusal/delete) | ✅ |
+| pgTAP, typecheck (7 packages), lint, web production build | ✅ |
+| Web browser test `e2e/analytics.mjs` (8 steps: empty state, logged-day counts and change vs before, 1-year and custom ranges incl. validation, CSV contents, reports + PDF download + print layout, records upload/reject/search/filter/stream headers/edit/other-user 404/signed-out refusal/delete, phone layouts) | ✅ |
+| Phase 1–3 browser tests still pass (smoke, health, lifestyle) | ✅ |
+| Account deletion removes the user's record files (checked: 2 files before, 0 after) | ✅ |
+| Mobile: typecheck, Android bundle export, Analytics/Reports/Records driven in the web build (ranges, CSV, report periods, upload, search, open via signed URL) | ✅ |
+| Mobile on a real Android device (share sheet, PDF printing, file picker, system file viewer) | ❌ not available in the build environment |
+| Android Health Connect sync | ⏸ not built: needs a custom dev build and a real device to test; moved to Phase 6 |
+
 ## Remaining work by phase
 
-- **Phase 4**: Analytics (7d/30d/90d/6m/1y/custom), weekly/monthly reports, PDF/CSV export, Health Records upload/preview/search UI on the private bucket, Android Health Connect sync (requires a dev build and `react-native-health-connect`).
 - **Phase 5**: AI chat UI on web, conversation history, scheduled daily/weekly briefings stored in `ai_insights`, natural-language queries over date ranges.
-- **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, security review (rate limit audit, CSP), performance.
+- **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, Android Health Connect sync (opt-in, via `user_integrations`; needs a dev build and a real device), security review (rate limit audit, CSP), performance.
 - **Phase 7**: Hosted Supabase project + `supabase db push`, Vercel deploy, EAS production Android build and store listing.

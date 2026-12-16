@@ -46,3 +46,18 @@ export async function requireUserId(client: LifeosClient): Promise<string> {
   if (error || !data.user) throw new DataError("You need to sign in again.", "401");
   return data.user.id;
 }
+
+/**
+ * Fetches every row of a query in pages. PostgREST caps a response at
+ * `max_rows` (1000 in config.jsonc), which would silently cut long date
+ * ranges short. The query must have a stable order (end with .order("id")).
+ */
+export async function selectAll<T>(page: (from: number, to: number) => PromiseLike<Result<T[] | null>>, size = 1000): Promise<T[]> {
+  const out: T[] = [];
+  for (let start = 0; ; start += size) {
+    const rows = check(await page(start, start + size - 1)) as T[];
+    out.push(...rows);
+    if (rows.length < size) return out;
+    if (out.length >= 200_000) throw new DataError("That range has too much data for one request. Try a shorter range.");
+  }
+}

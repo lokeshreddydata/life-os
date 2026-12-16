@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
@@ -18,8 +17,18 @@ const nextConfig: NextConfig = {
     "@lifeos/validation",
   ],
   poweredByHeader: false,
+  experimental: {
+    // Health record uploads (up to 25 MB) go through a server action.
+    serverActions: { bodySizeLimit: "26mb" },
+    proxyClientMaxBodySize: "26mb",
+  },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // No page may be framed, except a health record's file inside its own record page.
+      { source: "/((?!api/records/).*)", headers: [{ key: "X-Frame-Options", value: "DENY" }] },
+      { source: "/api/records/:id/file", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
+    ];
   },
   turbopack: {
     rules: {

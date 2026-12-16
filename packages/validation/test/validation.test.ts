@@ -61,3 +61,29 @@ describe("phase 3 schemas", () => {
     expect(v.journalSchema.safeParse({ kind: "gratitude", entryDate: "2026-12-01", body: "Sun" }).success).toBe(true);
   });
 });
+
+describe("health records", () => {
+  const bytes = (...b: number[]) => new Uint8Array(b);
+  it("sniffs allowed types from content", () => {
+    expect(v.sniffRecordMime(new TextEncoder().encode("%PDF-1.7\n"))).toBe("application/pdf");
+    expect(v.sniffRecordMime(bytes(0xff, 0xd8, 0xff, 0xe0))).toBe("image/jpeg");
+    expect(v.sniffRecordMime(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0))).toBe("image/png");
+    expect(v.sniffRecordMime(new TextEncoder().encode("RIFF1234WEBPVP8 "))).toBe("image/webp");
+    expect(v.sniffRecordMime(new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypheic")]))).toBe("image/heic");
+    expect(v.sniffRecordMime(new TextEncoder().encode("Haemoglobin 13.5 g/dL — normal range"))).toBe("text/plain");
+  });
+  it("refuses executables, html and binary text", () => {
+    expect(v.sniffRecordMime(new TextEncoder().encode("MZ\x90\x00\x03"))).toBeNull();
+    expect(v.sniffRecordMime(new TextEncoder().encode("<!DOCTYPE html><script>"))).toBeNull();
+    expect(v.sniffRecordMime(new TextEncoder().encode("  <svg onload=x>"))).toBeNull();
+    expect(v.sniffRecordMime(new Uint8Array(0))).toBeNull();
+    expect(v.sniffRecordMime(bytes(0xc3, 0x28, 0x41))).toBeNull();
+  });
+  it("validates metadata, tags and names", () => {
+    expect(v.recordSchema.safeParse({ title: " ", category: "scan" }).success).toBe(false);
+    expect(v.recordSchema.parse({ title: "CBC", category: "blood_test" }).tags).toEqual([]);
+    expect(v.parseTags("Thyroid, 2026 ,, thyroid")).toEqual(["thyroid", "2026"]);
+    expect(v.safeFileName("../../etc/passwd")).toBe("etc_passwd");
+    expect(v.safeFileName("Blood test (Dec).pdf")).toBe("Blood_test_Dec_.pdf");
+  });
+});

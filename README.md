@@ -4,7 +4,7 @@
 
 LIFEOS is a private, AI-ready personal operating system for habits, health, sleep, nutrition, mental wellness and goals. One Supabase backend serves a Next.js web app and an Expo (React Native) Android app.
 
-> Status: **Phases 1–3 complete**: setup, auth, database, design system, dashboard, habits, health tracking, nutrition, discipline trackers, goals and journal. See [Roadmap](#roadmap) for what is next.
+> Status: **Phases 1–4 complete**: setup, auth, database, design system, dashboard, habits, health tracking, nutrition, discipline trackers, goals, journal, analytics, reports with PDF/CSV export, and private health records. See [Roadmap](#roadmap) for what is next.
 
 ## Monorepo layout
 
@@ -82,6 +82,7 @@ pnpm typecheck && pnpm lint
 pnpm --filter @lifeos/web test:e2e          # browser smoke test against a running web app (CHROME_PATH optional)
 pnpm --filter @lifeos/web test:e2e:health   # Phase 2 health screens browser test
 pnpm --filter @lifeos/web test:e2e:lifestyle # Phase 3 nutrition/discipline/goals/journal browser test
+pnpm --filter @lifeos/web test:e2e:analytics # Phase 4 analytics/reports/records browser test
 ```
 
 ## What works today
@@ -95,8 +96,11 @@ pnpm --filter @lifeos/web test:e2e:lifestyle # Phase 3 nutrition/discipline/goal
 - **Discipline** (web + mobile): trackers to stop, cut down or just track (screen time, alcohol, smoking, cannabis, other habits), streaks, good days, 30-day chart, setbacks recorded without shame, safety notes without withdrawal advice, pause/delete.
 - **Goals** (web + mobile): weekly, monthly or long-term goals linked to habits, progress you set yourself with a suggestion from linked habits, complete/pause, delete.
 - **Journal** (web + mobile): private journal and gratitude entries, search, edit (web), writing streak.
+- **Analytics** (web + mobile): 7 days to 1 year or a custom range, ten metrics with charts, logged-day counts and change vs the previous period; CSV download.
+- **Reports** (web + mobile): weekly and monthly reports with highlights, numbers vs the period before, habits and more; download as PDF or CSV (mobile: share sheet).
+- **Health records** (web + mobile): upload PDFs, photos and text files (checked by content, up to 25 MB) to private storage, search, filter by type, tags, preview, download, edit details, delete.
 - **Settings** (web): profile, units, timezone, theme, targets, score weights, AI consent, JSON data export, account deletion.
-- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (calls the Edge Function), Nutrition, Discipline, Goals and Journal screens, Profile (privacy, sign out, delete account). Light and dark follow the device.
+- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (calls the Edge Function), Nutrition, Discipline, Goals, Journal, Analytics, Reports and Health records screens, Profile (privacy, sign out, delete account). Light and dark follow the device.
 - **Edge Functions**: `export-data`, `delete-account`, `ai-assistant` (consent check, per-user rate limits, data minimisation, urgent-symptom escalation, structured JSON). AI needs `OPENAI_API_KEY`; without it the function returns a clear 503.
 
 ## Roadmap
@@ -106,9 +110,9 @@ pnpm --filter @lifeos/web test:e2e:lifestyle # Phase 3 nutrition/discipline/goal
 | 1 | Setup, architecture, auth, database, design system | ✅ done |
 | 2 | Dashboard, habits, Sleep/Hydration/Weight/Mood/Activity/Vitals/Body screens with charts | ✅ done |
 | 3 | Nutrition, discipline trackers, goals with linked habits, journal & gratitude (workouts on the Activity screen) | ✅ done |
-| 4 | Analytics (7d → 1y, custom), reports, Health Connect | tables ready |
+| 4 | Analytics (7d → 1y, custom), weekly/monthly reports, PDF/CSV export, health records | ✅ done (Health Connect moved to 6) |
 | 5 | AI assistant UI on web, daily/weekly AI briefings | function ready |
-| 6 | Push notifications, security testing, optimisation | reminders table ready |
+| 6 | Push notifications, Health Connect, security testing, optimisation | reminders table ready |
 | 7 | Android release build (EAS), Vercel deploy | configs ready |
 
 See [docs/architecture.md](docs/architecture.md) for details and the remaining-work list.
