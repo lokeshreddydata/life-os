@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  Bell,
   Bot,
   BookOpen,
   FileHeart,
@@ -36,6 +37,7 @@ export const NAV: NavItem[] = [
   { label: "LIFEOS Intelligence", href: "/ai", icon: Bot },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Health records", href: "/records", icon: FileHeart },
+  { label: "Reminders", href: "/reminders", icon: Bell },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

@@ -8,3 +8,4 @@ export * from "./lifestyle";
 export * from "./analytics";
 export * from "./records";
 export * from "./ai";
+export * from "./reminders";

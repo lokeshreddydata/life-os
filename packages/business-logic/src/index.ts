@@ -8,3 +8,5 @@ export * from "./trends";
 export * from "./vitals";
 export * from "./lifestyle";
 export * from "./analytics";
+export * from "./reminders";
+export * from "./health-connect";

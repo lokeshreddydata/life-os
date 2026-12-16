@@ -49,11 +49,13 @@ export default function Profile() {
       </View>
       <Banner message={error} />
       <Card className="gap-1">
-        <H2>Insights & records</H2>
+        <H2>Insights, records & reminders</H2>
         {[
           { href: "/analytics", label: "Analytics", sub: "Trends from 7 days to a year" },
           { href: "/reports", label: "Reports", sub: "Weekly and monthly, as PDF or CSV" },
           { href: "/records", label: "Health records", sub: "Private lab reports and documents" },
+          { href: "/reminders", label: "Reminders", sub: "Water, habits, sleep, with quiet hours" },
+          { href: "/health-connect", label: "Connected apps", sub: "Android Health Connect (optional)" },
         ].map((l) => (
           <Pressable key={l.href} accessibilityRole="link" onPress={() => router.push(l.href as never)} className="flex-row items-center justify-between border-b border-border py-2.5 active:opacity-70">
             <View>

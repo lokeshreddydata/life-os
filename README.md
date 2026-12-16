@@ -85,6 +85,7 @@ pnpm --filter @lifeos/web test:e2e:lifestyle # Phase 3 nutrition/discipline/goal
 pnpm --filter @lifeos/web test:e2e:analytics # Phase 4 analytics/reports/records browser test
 node scripts/openai-stub.mjs &               # local stand-in for OpenAI (no key, no network)
 pnpm --filter @lifeos/web test:e2e:ai        # Phase 5 AI chat/briefings test (functions served against the stub, see docs/architecture.md)
+pnpm --filter @lifeos/web test:e2e:reminders # Phase 6 reminders, quiet hours, Health Connect card, CSP
 ```
 
 ## What works today
@@ -102,8 +103,10 @@ pnpm --filter @lifeos/web test:e2e:ai        # Phase 5 AI chat/briefings test (f
 - **Reports** (web + mobile): weekly and monthly reports with highlights, numbers vs the period before, habits and more; download as PDF or CSV (mobile: share sheet).
 - **Health records** (web + mobile): upload PDFs, photos and text files (checked by content, up to 25 MB) to private storage, search, filter by type, tags, preview, download, edit details, delete.
 - **LIFEOS Intelligence** (web + mobile, opt-in): ask questions about your own data in plain language ("How did I sleep last month?", "water in May", "past 2 weeks"); answers show the period and data they used, highlights, suggestions and uncertainty. Conversations are kept, can be reopened and deleted. Daily briefing (yesterday) and weekly summary (last full week vs the week before) are stored and refreshable. Urgent symptoms get an emergency message without calling the AI; no diagnosis, prescriptions or withdrawal advice.
+- **Reminders** (web + mobile): water, exercise, meals, sleep, morning and evening routines, daily review and custom reminders on chosen days, optionally repeating (e.g. every 2 hours until 20:00); habit reminders from each habit's time; quiet hours and a daily limit; preview of what's coming up. The Android app schedules them as local notifications after you allow notifications.
+- **Android Health Connect** (mobile, opt-in, read only): imports steps, sleep, weight, resting heart rate and workouts you allow; skips records it already has; disconnect any time; delete imported data without touching manual entries. Needs the LIFEOS Android build (not Expo Go); not yet tested on a phone.
 - **Settings** (web): profile, units, timezone, theme, targets, score weights, AI consent, JSON data export, account deletion.
-- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (chat, conversations, briefings), Nutrition, Discipline, Goals, Journal, Analytics, Reports and Health records screens, Profile (privacy, sign out, delete account). Light and dark follow the device.
+- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (chat, conversations, briefings), Nutrition, Discipline, Goals, Journal, Analytics, Reports and Health records screens, Reminders, Health Connect, Profile (privacy, sign out, delete account). Light and dark follow the device.
 - **Edge Functions**: `export-data`, `delete-account`, `ai-assistant` and `ai-briefing` (consent check, per-user rate limits, data minimisation, urgent-symptom escalation, structured JSON). AI needs `OPENAI_API_KEY`; without it the functions return a clear 503. Tested only against a local stub so far, not the real OpenAI API.
 
 ## Roadmap
@@ -115,7 +118,7 @@ pnpm --filter @lifeos/web test:e2e:ai        # Phase 5 AI chat/briefings test (f
 | 3 | Nutrition, discipline trackers, goals with linked habits, journal & gratitude (workouts on the Activity screen) | ✅ done |
 | 4 | Analytics (7d → 1y, custom), weekly/monthly reports, PDF/CSV export, health records | ✅ done (Health Connect moved to 6) |
 | 5 | AI chat (web + mobile), conversation history, daily/weekly briefings, date-range questions | ✅ done (real OpenAI untested) |
-| 6 | Push notifications, Health Connect, security testing, optimisation | reminders table ready |
+| 6 | Reminders and notifications, Health Connect, security review | ✅ done (Android device untested) |
 | 7 | Android release build (EAS), Vercel deploy | configs ready |
 
 See [docs/architecture.md](docs/architecture.md) for details and the remaining-work list.

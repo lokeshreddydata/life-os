@@ -1,12 +1,24 @@
+import { useEffect } from "react";
+import { AppState } from "react-native";
 import { Redirect, Tabs } from "expo-router";
 import { Activity, Bot, Home, ListChecks, UserRound } from "lucide-react-native";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { syncReminders } from "@/lib/notifications";
 
 /** Mobile navigation priority: Home, Habits, Health, AI, Profile. */
 export default function TabsLayout() {
   const { session, profile, loading } = useAuth();
   const { color } = useTheme();
+  const tz = profile?.onboarding_completed_at ? profile.timezone : null;
+  // Rebuild this phone's reminder schedule on open and whenever the app returns to the foreground.
+  useEffect(() => {
+    if (!session || !tz) return;
+    const run = () => void syncReminders(tz).catch(() => undefined);
+    run();
+    const sub = AppState.addEventListener("change", (s) => s === "active" && run());
+    return () => sub.remove();
+  }, [session, tz]);
   if (!loading && !session) return <Redirect href="/sign-in" />;
   if (profile && !profile.onboarding_completed_at) return <Redirect href="/onboarding" />;
   return (

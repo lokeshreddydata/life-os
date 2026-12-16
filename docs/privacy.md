@@ -35,3 +35,7 @@ LIFEOS handles sensitive health data. These are the rules the code follows.
 
 ## Still to do (Phase 6)
 - Content Security Policy, audit logging, automated dependency scanning, penetration-style RLS review against the hosted project, MFA option.
+
+## Reminders and Health Connect
+- Reminders are local notifications scheduled on the phone. No push service or device token is used.
+- Health Connect is off until the user connects it on their phone and allows data types in Android's own permission screen. LIFEOS only reads, never writes. The database refuses imports while the integration isn't connected. Disconnecting stops imports; imported data can be deleted separately, and it is included in the data export and removed with the account.

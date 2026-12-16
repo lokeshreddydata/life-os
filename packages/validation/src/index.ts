@@ -329,3 +329,38 @@ export function safeFileName(name: string): string {
   const base = name.normalize("NFKD").replace(/[^\w.\-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
   return (base || "file").slice(-100);
 }
+
+// ---------------------------------------------------------------------------
+// Reminders and quiet hours (Phase 6)
+// ---------------------------------------------------------------------------
+export const REMINDER_KINDS = ["morning_routine", "water", "exercise", "meal", "evening_habits", "sleep", "daily_review", "custom"] as const;
+
+export const reminderSchema = z
+  .object({
+    reminderType: z.enum(REMINDER_KINDS),
+    title: z.string().trim().min(1, "Give it a name").max(120),
+    timeOfDay: timeHHMM,
+    daysOfWeek: z.array(z.number().int().min(1).max(7)).min(1, "Pick at least one day").max(7),
+    repeatEveryMinutes: optionalNumber(z.number().int().min(15, "At least 15 minutes").max(720)),
+    endTime: timeHHMM.nullable().optional(),
+    isEnabled: z.boolean().default(true),
+  })
+  .superRefine((r, ctx) => {
+    if (r.repeatEveryMinutes && !r.endTime) ctx.addIssue({ code: "custom", path: ["endTime"], message: "Repeat until what time?" });
+    if (r.repeatEveryMinutes && r.endTime && r.endTime <= r.timeOfDay)
+      ctx.addIssue({ code: "custom", path: ["endTime"], message: "End time must be after the start time" });
+  });
+export type ReminderInput = z.infer<typeof reminderSchema>;
+
+export const notificationPrefsSchema = z
+  .object({
+    pushEnabled: z.boolean(),
+    quietHoursStart: timeHHMM.nullable().optional(),
+    quietHoursEnd: timeHHMM.nullable().optional(),
+    maxPerDay: z.coerce.number().int().min(0).max(48),
+  })
+  .superRefine((p, ctx) => {
+    if (!!p.quietHoursStart !== !!p.quietHoursEnd)
+      ctx.addIssue({ code: "custom", path: ["quietHoursEnd"], message: "Set both a start and an end for quiet hours, or neither" });
+  });
+export type NotificationPrefsInput = z.infer<typeof notificationPrefsSchema>;

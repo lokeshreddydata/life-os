@@ -157,7 +157,7 @@ function HabitForm({ habit, onDone }: { habit: Habit | null; onDone: () => void 
           <input type="checkbox" checked={reminder} onChange={(e) => setReminder(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
         </label>
         {reminder && (
-          <Field label="Time" htmlFor="reminderTime" error={errors.reminderTime} className="mt-3" hint="Saved now. Push delivery arrives with notifications in Phase 6.">
+          <Field label="Time" htmlFor="reminderTime" error={errors.reminderTime} className="mt-3" hint="The LIFEOS Android app reminds you at this time when notifications are on (see Reminders).">
             <Input id="reminderTime" name="reminderTime" type="time" defaultValue={habit?.reminder_time?.slice(0, 5) ?? "08:00"} />
           </Field>
         )}
