@@ -188,6 +188,10 @@ To run the AI tests locally: `node scripts/openai-stub.mjs` (port 8787), then `s
 | Mobile: typecheck, Android bundle export, `expo prebuild` manifest (Health Connect read permissions, rationale activity, POST_NOTIFICATIONS, min SDK 26), Reminders and Health Connect screens driven in the web build | ✅ |
 | Notifications firing and Health Connect permission/sync on a real Android phone | ❌ not available in the build environment |
 
-## Remaining work by phase
+## Phase 7: deployment
 
-- **Phase 7**: Hosted Supabase project + `supabase db push`, Vercel deploy, EAS production Android build and store listing (Health Connect needs a Play Console health-apps declaration), testing on a real phone, the open items in [security-review.md](security-review.md).
+- CI (`.github/workflows/ci.yml`): every check from this repo on each PR and on `main`, including a local Supabase in Docker for pgTAP, integration and browser tests.
+- Deploy workflows, run by hand: `deploy-supabase.yml` (dry run by default; `db push`, function secrets, `functions deploy`) and `android-build.yml` (EAS preview APK or production bundle). Vercel deploys the web app from its GitHub integration.
+- Step-by-step setup in [deploy.md](deploy.md). Not done from here: creating the Supabase, Vercel and Expo accounts and projects, which need the owner's sign-in.
+
+- **Still open**: running the deploy with real accounts, the first real OpenAI call, testing on a real Android phone, Play Store listing, and the open items in [security-review.md](security-review.md).
