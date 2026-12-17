@@ -387,7 +387,12 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "is_valid_timezone":
+            "daily_metrics":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "calories": number,"day": string,"energy": number,"exercise_minutes": number,"habit_checkins": number,"habit_done_pct": number,"mood": number,"sleep_minutes": number,"steps": number,"stress": number,"water_ml": number,"weight_kg": number
+            }[]
+                           },
+"is_valid_timezone":
 { Args: { "tz": string }; Returns: boolean
                            }
           }

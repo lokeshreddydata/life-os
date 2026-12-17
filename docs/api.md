@@ -29,14 +29,19 @@ Response (structured):
   "suggestions": ["…"],
   "data_used": ["…"],
   "uncertainty": "…",
-  "safety_flag": "none | see_professional | urgent"
+  "safety_flag": "none | see_professional | urgent",
+  "period": { "from": "2026-12-01", "to": "2026-12-16", "label": "this month" }
 }
 ```
 
-Errors: `401 unauthorized`, `403 ai_not_enabled` (user hasn't opted in), `429 rate_limited` (default 20/hour, 100/day), `503 ai_not_configured` (no `OPENAI_API_KEY`), `502 ai_upstream_error`.
+Errors: `401 unauthorized`, `403 ai_not_enabled` (user hasn't opted in), `429 rate_limited` (default 20/hour, 100/day), `404 conversation_not_found`, `503 ai_not_configured` (no `OPENAI_API_KEY`), `502 ai_upstream_error` / `ai_invalid_response`, `504 ai_upstream_timeout`. Every error body has `error` (code) and `message` (text to show).
 
-Data sent to OpenAI: targets, the last 35 `daily_summaries` rows (score, habit %, water, sleep, steps, exercise, mood) and active habit names/categories. Never journals, notes, medical records or files. Messages that mention urgent symptoms get an escalation answer without calling the model.
+Data sent to OpenAI: targets, per-day numbers for the period in the question from `daily_metrics` (weekly averages over 92 days), statistics over logged days, active habit and goal names. Journal entries only with the separate journal opt-in and a journal-related question. Never meal text, notes, medical records, files, name or email. Messages that mention urgent symptoms get an escalation answer without calling the model.
+
+## `POST /functions/v1/ai-briefing`
+
+Body: `{ "kind": "daily" | "weekly", "refresh"?: boolean }`. Returns `{ insight, cached }`, where `insight` is the `ai_insights` row (content has the same fields as an assistant answer). The stored insight for the period is returned unless `refresh` is true. Errors as above, plus `429 rate_limited` after `LIFEOS_AI_BRIEFINGS_PER_DAY` (default 6) new briefings a day.
 
 ## Web server actions (Next.js)
 
-Located in `apps/web/src/actions/`: `auth.ts` (sign in/up/out, reset), `onboarding.ts`, `habits.ts`, `tracking.ts` (habit status, water, weight, steps, exercise, sleep, mood, tasks), `profile.ts` (settings, delete account). Each re-reads the session, validates with Zod and calls `@lifeos/database`.
+Located in `apps/web/src/actions/`: `auth.ts` (sign in/up/out, reset), `onboarding.ts`, `habits.ts`, `tracking.ts` (habit status, water, weight, steps, exercise, sleep, mood, tasks), `profile.ts` (settings, delete account), `ai.ts` (ask, briefing, delete conversation). Each re-reads the session, validates with Zod and calls `@lifeos/database`.

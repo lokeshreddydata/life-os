@@ -11,7 +11,7 @@ const TABS = [
   { label: "Home", href: "/dashboard", icon: Home },
   { label: "Habits", href: "/habits", icon: ListChecks },
   { label: "Health", href: "/health", icon: Activity },
-  { label: "AI", href: "/ai", icon: Bot, phase: 5 },
+  { label: "AI", href: "/ai", icon: Bot },
   { label: "Profile", href: "/settings", icon: UserRound },
 ];
 
@@ -40,17 +40,10 @@ export function MobileTabBar() {
           const cls = cn("flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px]", active ? "text-accent" : "text-text-muted");
           return (
             <li key={t.href}>
-              {t.phase ? (
-                <span aria-disabled="true" title={`Arrives in Phase ${t.phase}`} className={cn(cls, "text-text-subtle/60")}>
-                  <Icon size={20} />
-                  {t.label}
-                </span>
-              ) : (
-                <Link href={t.href} className={cls} aria-current={active ? "page" : undefined}>
-                  <Icon size={20} />
-                  {t.label}
-                </Link>
-              )}
+              <Link href={t.href} className={cls} aria-current={active ? "page" : undefined}>
+                <Icon size={20} />
+                {t.label}
+              </Link>
             </li>
           );
         })}

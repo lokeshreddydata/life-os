@@ -142,8 +142,33 @@ Score = earned points / points of eligible categories × 100, or "not enough dat
 | Mobile on a real Android device (share sheet, PDF printing, file picker, system file viewer) | ❌ not available in the build environment |
 | Android Health Connect sync | ⏸ not built: needs a custom dev build and a real device to test; moved to Phase 6 |
 
+## Phase 5: LIFEOS Intelligence (AI chat and briefings)
+
+- Web: `/ai` (chat, conversation list with delete, daily briefing and weekly summary cards, a consent card when AI is off). Mobile: the AI tab has the same chat, conversations and briefings. Journal access has its own switch in web Settings and mobile Profile.
+- Edge Functions: `ai-assistant` (question → answer in a conversation) and `ai-briefing` (`{kind: "daily" | "weekly", refresh?}`), sharing `supabase/functions/_shared/ai.ts` (context building, model call, response schema) and `_shared/ai-logic.ts` (pure, unit tested: date-range parsing, statistics, compaction, answer validation).
+- Order of checks for a question: sign-in → consent (`ai_enabled`) → rate limit (`LIFEOS_AI_HOURLY_LIMIT` 20, `LIFEOS_AI_DAILY_LIMIT` 100) → urgent-symptom check (answers with an emergency message and makes no AI call) → conversation ownership → model.
+- Date ranges come from the question: today, yesterday, this/last week, this/last month, this year, last/past N days/weeks/months/years, "in/since/during May [2026]". Anything else means the last 30 days. Ranges are clamped to today and at most 366 days. The answer states the period it covers.
+- Data sent: per-day numbers from the `daily_metrics(from, to)` SQL function (security invoker, so RLS applies; empty days are left out, never sent as 0), statistics computed over logged days only, active habit and goal names, and targets. Over 92 days, weekly averages are sent instead of daily rows. Journal entries (at most 10, 500 characters each) are added only when the user turned on journal access and the question is about their journal or feelings. Meals text, notes, records, files, email and name are never sent. The last 8 messages of the conversation are sent as history, without our own "service failed" notes.
+- Model: `OPENAI_MODEL` (default `gpt-6-luna`, because OpenAI's docs list gpt-5-mini for shutdown), Chat Completions with a strict JSON schema; replies that don't match are rejected (`502 ai_invalid_response`). `OPENAI_BASE_URL` can point at a compatible endpoint. 45 s timeout (`504`).
+- Briefings: daily covers yesterday with 7 days of context, weekly the last full Monday–Sunday week compared with the one before. One stored insight per period in `ai_insights` (`daily_briefing`, `weekly_summary`); asking again returns the stored one unless the user presses Refresh (`LIFEOS_AI_BRIEFINGS_PER_DAY`, default 6). They are made when the user opens or refreshes them, not by a scheduled job, so nothing is sent to the AI for users who don't look.
+- Users can read and delete their conversations and insights but cannot write them directly (RLS); only the functions insert.
+
+### Verification done in Phase 5
+
+| Check | Result |
+| --- | --- |
+| Unit tests (21 new for date parsing, stats, compaction, answer validation; 80 business-logic in total) | ✅ |
+| pgTAP for `daily_metrics` (10 new: values, nulls on empty days, habit excuses, range limits, other users' data invisible) | ✅ |
+| Integration tests vs local Supabase + Functions + OpenAI stub (7 new: consent, answer and period, no journal/meal/email text sent, history in follow-ups, other users' conversations refused, forged inserts refused, journal opt-in, urgent path makes no AI call, error codes, briefing caching, rate limit) | ✅ |
+| Web browser test `e2e/ai.mjs` (consent off → on, question answered from the user's own data, follow-up in the same conversation, history after reload, urgent message, friendly error when the AI fails, both briefings, delete conversation, phone layout) | ✅ |
+| Phase 1–4 browser tests, typecheck, lint, web build | ✅ |
+| Mobile: typecheck, Android bundle export, AI tab driven in the web build (ask, period shown, failure message, briefings, new conversation) | ✅ |
+| Real OpenAI API (model name, JSON schema support, answer quality) | ❌ not tested: no API key in the build environment. Tested against `scripts/openai-stub.mjs`, which speaks the Chat Completions format |
+| Mobile on a real Android device | ❌ not available in the build environment |
+
+To run the AI tests locally: `node scripts/openai-stub.mjs` (port 8787), then `supabase functions serve --env-file <file>` with `OPENAI_API_KEY=stub-not-a-real-key` and `OPENAI_BASE_URL=http://<docker host IP>:8787/v1`. For integration tests also set `AI_STUB_LOG=/tmp/openai-stub.jsonl` and `SUPABASE_SERVICE_ROLE_KEY`.
+
 ## Remaining work by phase
 
-- **Phase 5**: AI chat UI on web, conversation history, scheduled daily/weekly briefings stored in `ai_insights`, natural-language queries over date ranges.
-- **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, Android Health Connect sync (opt-in, via `user_integrations`; needs a dev build and a real device), security review (rate limit audit, CSP), performance.
+- **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, Android Health Connect sync (opt-in, via `user_integrations`; needs a dev build and a real device), security review (rate limit audit, CSP), performance, optional scheduled briefings with a push notification.
 - **Phase 7**: Hosted Supabase project + `supabase db push`, Vercel deploy, EAS production Android build and store listing.

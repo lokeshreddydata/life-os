@@ -21,8 +21,9 @@ LIFEOS handles sensitive health data. These are the rules the code follows.
 - Private `health-records` bucket; objects must be under `<user_id>/`; access via short-lived signed URLs only; MIME and size restricted.
 
 ## AI
-- Opt-in (`profiles.ai_enabled`, default off). Journals need a second explicit opt-in and are not sent in Phase 1 at all.
-- Minimal data: aggregated daily summaries and habit names only.
+- Opt-in (`profiles.ai_enabled`, default off). Journals need a second explicit opt-in (`ai_include_journal`), and even then only up to 10 short excerpts are sent, only for questions about the journal or feelings.
+- Minimal data: per-day numbers for the period asked about (empty days left out), habit and goal names, targets. No names, email, meal text, notes, records or files.
+- Conversations and briefings are stored per user under RLS; users can delete them, and they are removed with the account.
 - Per-user rate limits; structured JSON output; system prompt forbids diagnosis, prescriptions, treatment changes and detox/withdrawal advice; urgent symptoms are escalated to emergency services without a model call.
 
 ## Tone
