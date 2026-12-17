@@ -143,6 +143,25 @@ export const sleepLogSchema = z.object({
   quality: rating.nullable().optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
 });
+export const restingHeartRateSchema = z.object({
+  bpm: z.number({ error: "Enter beats per minute." }).int("Use a whole number.").min(20, "Enter 20 to 250 bpm.").max(250, "Enter 20 to 250 bpm."),
+  logDate: isoDate,
+});
+export const bloodPressureSchema = z
+  .object({
+    systolic: z.number({ error: "Enter the top number." }).int("Use a whole number.").min(50, "Top number: 50 to 300.").max(300, "Top number: 50 to 300."),
+    diastolic: z.number({ error: "Enter the bottom number." }).int("Use a whole number.").min(20, "Bottom number: 20 to 200.").max(200, "Bottom number: 20 to 200."),
+    pulse: optionalNumber(z.number().int().min(20).max(250)),
+    logDate: isoDate,
+  })
+  .refine((v) => v.systolic > v.diastolic, { path: ["diastolic"], message: "The bottom number should be lower than the top number." });
+export const BODY_MEASUREMENT_TYPES = ["waist_cm", "hips_cm", "chest_cm", "arm_cm", "thigh_cm", "neck_cm", "body_fat_pct"] as const;
+export const bodyMeasurementSchema = z
+  .object({ type: z.enum(BODY_MEASUREMENT_TYPES), value: z.number({ error: "Enter a number." }), logDate: isoDate })
+  .superRefine((v, ctx) => {
+    const [lo, hi] = v.type === "body_fat_pct" ? [2, 75] : [10, 300];
+    if (v.value < lo || v.value > hi) ctx.addIssue({ code: "custom", path: ["value"], message: v.type === "body_fat_pct" ? "Enter 2 to 75%." : "Enter a realistic measurement." });
+  });
 export const moodLogSchema = z.object({
   logDate: isoDate,
   mood: rating,

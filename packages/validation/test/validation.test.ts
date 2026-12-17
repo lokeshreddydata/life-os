@@ -26,3 +26,19 @@ describe("validation", () => {
     expect(scoreWeightsSchema.safeParse({ habits: 0, activity: 0, sleep: 0, nutrition: 0, mental: 0, personal: 0 }).success).toBe(false);
   });
 });
+
+describe("vitals and body schemas", async () => {
+  const { bloodPressureSchema, restingHeartRateSchema, bodyMeasurementSchema } = await import("../src");
+  it("validates blood pressure pairs", () => {
+    expect(bloodPressureSchema.safeParse({ systolic: 120, diastolic: 80, logDate: "2026-12-15" }).success).toBe(true);
+    expect(bloodPressureSchema.safeParse({ systolic: 80, diastolic: 120, logDate: "2026-12-15" }).success).toBe(false);
+    expect(bloodPressureSchema.safeParse({ systolic: 400, diastolic: 80, logDate: "2026-12-15" }).success).toBe(false);
+  });
+  it("validates heart rate and body measurements", () => {
+    expect(restingHeartRateSchema.safeParse({ bpm: 62, logDate: "2026-12-15" }).success).toBe(true);
+    expect(restingHeartRateSchema.safeParse({ bpm: 62.5, logDate: "2026-12-15" }).success).toBe(false);
+    expect(bodyMeasurementSchema.safeParse({ type: "waist_cm", value: 82, logDate: "2026-12-15" }).success).toBe(true);
+    expect(bodyMeasurementSchema.safeParse({ type: "body_fat_pct", value: 90, logDate: "2026-12-15" }).success).toBe(false);
+    expect(bodyMeasurementSchema.safeParse({ type: "shoe_size", value: 9, logDate: "2026-12-15" }).success).toBe(false);
+  });
+});

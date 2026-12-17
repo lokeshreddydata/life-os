@@ -26,10 +26,10 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: Home },
   { label: "Habits", href: "/habits", icon: ListChecks },
-  { label: "Health", href: "/health", icon: Activity, phase: 2 },
+  { label: "Health", href: "/health", icon: Activity },
   { label: "Nutrition", href: "/nutrition", icon: Utensils, phase: 3 },
-  { label: "Sleep", href: "/sleep", icon: Moon, phase: 2 },
-  { label: "Mental wellness", href: "/mind", icon: Smile, phase: 2 },
+  { label: "Sleep", href: "/health/sleep", icon: Moon },
+  { label: "Mental wellness", href: "/mind", icon: Smile },
   { label: "Discipline", href: "/discipline", icon: ShieldCheck, phase: 3 },
   { label: "Goals", href: "/goals", icon: Target, phase: 3 },
   { label: "Journal", href: "/journal", icon: BookOpen, phase: 3 },
@@ -38,3 +38,12 @@ export const NAV: NavItem[] = [
   { label: "Health records", href: "/records", icon: FileHeart, phase: 4 },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
+
+/** The nav item for a path: the longest href that matches, so /health/sleep highlights Sleep, not Health. */
+export function activeHref(pathname: string, items: { href: string }[] = NAV): string | null {
+  let best: string | null = null;
+  for (const item of items) {
+    if ((pathname === item.href || pathname.startsWith(`${item.href}/`)) && (!best || item.href.length > best.length)) best = item.href;
+  }
+  return best;
+}

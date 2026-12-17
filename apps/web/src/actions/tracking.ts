@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { lbToKg, flOzToMl, localDate } from "@lifeos/business-logic";
 import {
   addHealthMetric,
@@ -7,11 +6,8 @@ import {
   addWorkout,
   clearHabitLog,
   createTask,
-  DataError,
   deleteTask,
-  getDashboardData,
   logSleep,
-  saveDailySummary,
   setHabitLog,
   setTaskDone,
   undoLastWater,
@@ -31,26 +27,7 @@ import {
 } from "@lifeos/validation";
 import { requireProfile } from "@/lib/auth";
 import type { ActionState } from "./types";
-
-/** Runs a mutation as the signed-in user, refreshes today's summary and the dashboard. */
-async function mutate(fn: (ctx: Awaited<ReturnType<typeof requireProfile>> & { today: string }) => Promise<void>): Promise<ActionState> {
-  const ctx = await requireProfile();
-  const today = localDate(ctx.profile.timezone);
-  try {
-    await fn({ ...ctx, today });
-  } catch (e) {
-    return { error: e instanceof DataError ? e.message : "Could not save. Please try again." };
-  }
-  try {
-    const data = await getDashboardData(ctx.supabase);
-    if (data) await saveDailySummary(ctx.supabase, data);
-  } catch {
-    // The summary is a cache for analytics; never fail the user's action over it.
-  }
-  revalidatePath("/dashboard");
-  revalidatePath("/habits");
-  return { ok: true };
-}
+import { mutate } from "./mutate";
 
 export async function logHabitAction(habitId: string, status: HabitLogStatus | null): Promise<ActionState> {
   return mutate(async ({ supabase, today }) => {

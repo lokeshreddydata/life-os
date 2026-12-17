@@ -72,9 +72,33 @@ Score = earned points / points of eligible categories × 100, or "not enough dat
 | OpenAI calls | ❌ no API key available; integration returns 503 until configured |
 | Hosted Supabase / Vercel / EAS deployment | ❌ not done (needs your accounts) |
 
+## Phase 2: health tracking screens
+
+- Web: `/health` hub (seven cards with charts), `/health/sleep`, `/health/hydration`, `/health/weight`, `/health/activity` (steps, workouts), `/health/vitals` (blood pressure, resting heart rate), `/health/body` (waist, hips, chest, arm, thigh, neck, body fat), `/mind` (mood, energy, stress). 7, 30 and 90 day ranges via `?range=`.
+- Mobile: Health tab with Sleep, Water, Weight, Mood, Activity, Vitals and Body sections, the same ranges and a dependency-free SVG chart (`apps/mobile/src/components/trend-chart.tsx`).
+- Data: `packages/database/src/history.ts` (per-day series + stats per metric) on top of `packages/business-logic/src/trends.ts` (pure, unit tested).
+- Rules: days without entries stay `null` and render as gaps; averages use logged days only; target counts are "met / logged", never "met / all days".
+- Entries can be backdated up to 365 days (never future). Measurements are never edited: a wrong one is deleted and logged again.
+- A backdated entry refreshes the measured fields of that day's `daily_summaries` row (`refreshPastSummary`); the score for past days is never invented.
+- Steps entries are "so far today": the highest count of a day is used. Exercise = workouts + logged exercise minutes.
+- Vitals show readings only. The one interpretation is a safety prompt: 180/120 mmHg or higher (re-measure, emergency number if symptoms), very low blood pressure with symptoms, or a resting heart rate under 40 or over 120 bpm. No diagnosis, no treatment advice.
+- Body circumferences are stored in cm; imperial users enter and see inches.
+- Mood screen shows a gentle support note after three or more consecutive low check-ins, pointing to people the user trusts, professionals and emergency services. No diagnosis.
+
+### Verification done in Phase 2
+
+| Check | Result |
+| --- | --- |
+| Unit tests incl. trends and vitals (37 business-logic, 47 total) | ✅ |
+| Integration tests vs live local Supabase (8, incl. 5 history tests: null series, stats, backfill summary, cross-user isolation, activity/vitals/body) | ✅ |
+| pgTAP (24), typecheck (7 packages), lint, web production build | ✅ |
+| Web browser test `e2e/health.mjs` (10 steps: hub empty states, weight backfill + change, sleep across midnight + delete, hydration, mood + support note, activity, vitals incl. urgent prompt, body measurements, hub charts, dark + mobile no overflow) | ✅ |
+| Phase 1 smoke test still passes (11 steps) | ✅ |
+| Mobile: typecheck, Android bundle export, Health tab flow in the web build (all seven sections, incl. urgent blood pressure prompt) | ✅ |
+| Mobile on a real Android device / emulator | ❌ not available in the build environment |
+
 ## Remaining work by phase
 
-- **Phase 2**: dedicated Sleep, Hydration, Weight and Mood screens with weekly/monthly charts, edit/delete of individual entries, body measurements, blood pressure, resting heart rate entry.
 - **Phase 3**: Nutrition (meal logging, macro targets), Workouts screen, Discipline trackers (abstinence streaks, relapse records, reduction trends), Goals with linked habits, Journal & gratitude.
 - **Phase 4**: Analytics (7d/30d/90d/6m/1y/custom), weekly/monthly reports, PDF/CSV export, Health Records upload/preview/search UI on the private bucket, Android Health Connect sync (requires a dev build and `react-native-health-connect`).
 - **Phase 5**: AI chat UI on web, conversation history, scheduled daily/weekly briefings stored in `ai_insights`, natural-language queries over date ranges.

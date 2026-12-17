@@ -79,7 +79,8 @@ pnpm test                     # unit tests (business-logic, validation, shared-u
 pnpm db:test                  # pgTAP: RLS isolation + constraints (needs db:start)
 SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=... pnpm test:integration   # live data-flow tests
 pnpm typecheck && pnpm lint
-pnpm --filter @lifeos/web test:e2e   # browser smoke test against a running web app (CHROME_PATH optional)
+pnpm --filter @lifeos/web test:e2e          # browser smoke test against a running web app (CHROME_PATH optional)
+pnpm --filter @lifeos/web test:e2e:health   # Phase 2 health screens browser test
 ```
 
 ## What works today
@@ -88,8 +89,9 @@ pnpm --filter @lifeos/web test:e2e   # browser smoke test against a running web 
 - **Onboarding**: name (required); date of birth, height, weight optional; units; timezone (auto-detected); sleep, water, step and exercise targets; fitness goals; starter habits.
 - **Home dashboard**: greeting by local time, date, rule-based daily briefing, daily LIFEOS score with category breakdown and explanation, habit completion %, weight (+change), BMI (screening disclaimer), water, sleep, steps, exercise, mood, today's habits with Done/Partly/Skip/N/A and streaks, quick logging, today's goals/tasks, weekly performance chart. Empty states for new accounts. Every number comes from the database.
 - **Habits**: create, edit, archive/restore, delete; daily / specific weekdays / N times per week / every N days; categories; reminder time (stored; push delivery in Phase 6); streaks; 30-day history and completion rate; duplicate protection.
+- **Health** (web + mobile): Health hub plus Sleep, Hydration, Weight, Activity, Vitals (blood pressure, resting heart rate, with safety prompts for very high readings), Body measurements and Mental wellness screens with 7/30/90-day charts, averages from logged days only, target counts, sleep timing and consistency, weight change and 7-day average, mood/energy/stress trends, backdated entries (up to a year), and delete for any entry.
 - **Settings** (web): profile, units, timezone, theme, targets, score weights, AI consent, JSON data export, account deletion.
-- **Mobile**: Home, Habits (+ form), Health (weight, sleep, steps, exercise logging), AI (calls the Edge Function), Profile (privacy, sign out, delete account). Light and dark follow the device.
+- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (calls the Edge Function), Profile (privacy, sign out, delete account). Light and dark follow the device.
 - **Edge Functions**: `export-data`, `delete-account`, `ai-assistant` (consent check, per-user rate limits, data minimisation, urgent-symptom escalation, structured JSON). AI needs `OPENAI_API_KEY`; without it the function returns a clear 503.
 
 ## Roadmap
@@ -97,7 +99,7 @@ pnpm --filter @lifeos/web test:e2e   # browser smoke test against a running web 
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 1 | Setup, architecture, auth, database, design system | ✅ done |
-| 2 | Dashboard ✅, habits ✅; dedicated Sleep, Hydration, Weight and Mood screens with history charts | partly done |
+| 2 | Dashboard, habits, Sleep/Hydration/Weight/Mood/Activity/Vitals/Body screens with charts | ✅ done |
 | 3 | Nutrition, workouts, discipline trackers, goals | tables ready |
 | 4 | Analytics (7d → 1y, custom), reports, Health Connect | tables ready |
 | 5 | AI assistant UI on web, daily/weekly AI briefings | function ready |

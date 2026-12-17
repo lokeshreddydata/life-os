@@ -20,8 +20,24 @@ export async function undoLastWater(client: LifeosClient, logDate: string) {
 export async function addHealthMetric(
   client: LifeosClient,
   input: {
-    metricType: "weight_kg" | "steps" | "height_cm" | "resting_heart_rate_bpm" | "exercise_minutes";
+    metricType:
+      | "weight_kg"
+      | "steps"
+      | "height_cm"
+      | "resting_heart_rate_bpm"
+      | "exercise_minutes"
+      | "blood_pressure_mmhg"
+      | "waist_cm"
+      | "hips_cm"
+      | "chest_cm"
+      | "arm_cm"
+      | "thigh_cm"
+      | "neck_cm"
+      | "body_fat_pct";
     value: number;
+    /** Diastolic for blood pressure. */
+    valueSecondary?: number | null;
+    note?: string | null;
     unit?: string;
     logDate: string;
     isEstimated?: boolean;
@@ -35,6 +51,8 @@ export async function addHealthMetric(
         user_id: userId,
         metric_type: input.metricType,
         value: input.value,
+        value_secondary: input.valueSecondary ?? null,
+        note: input.note ?? null,
         unit: input.unit ?? null,
         log_date: input.logDate,
         is_estimated: input.isEstimated ?? false,
