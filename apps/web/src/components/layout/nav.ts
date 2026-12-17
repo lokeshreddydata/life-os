@@ -34,8 +34,8 @@ export const NAV: NavItem[] = [
   { label: "Goals", href: "/goals", icon: Target },
   { label: "Journal", href: "/journal", icon: BookOpen },
   { label: "LIFEOS Intelligence", href: "/ai", icon: Bot, phase: 5 },
-  { label: "Analytics", href: "/analytics", icon: BarChart3, phase: 4 },
-  { label: "Health records", href: "/records", icon: FileHeart, phase: 4 },
+  { label: "Analytics", href: "/analytics", icon: BarChart3 },
+  { label: "Health records", href: "/records", icon: FileHeart },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 

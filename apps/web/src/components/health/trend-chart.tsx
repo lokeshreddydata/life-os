@@ -36,9 +36,10 @@ function axisTick(v: number, f: ValueFormat): string {
   return String(Math.round(v));
 }
 
-function dayLabel(date: string, days: number): string {
+function dayLabel(date: string, days: number, bucket: "day" | "week" | "month" = "day"): string {
   const d = new Date(`${date}T12:00:00Z`);
-  return days <= 7
+  if (bucket === "month") return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+  return days <= 7 && bucket === "day"
     ? d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
     : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 }
@@ -57,6 +58,7 @@ export function TrendChart({
   trendColor,
   label,
   height = 240,
+  bucket = "day",
 }: {
   data: ChartPoint[];
   kind: "bar" | "line";
@@ -73,10 +75,12 @@ export function TrendChart({
   /** Accessible description of the chart. */
   label: string;
   height?: number;
+  /** Points are days, or weekly / monthly averages (dated by their first day). */
+  bucket?: "day" | "week" | "month";
 }) {
-  const rows = data.map((p) => ({ ...p, day: dayLabel(p.date, data.length) }));
+  const rows = data.map((p) => ({ ...p, day: dayLabel(p.date, data.length, bucket) }));
   const tick = { fill: "var(--color-text-subtle)", fontSize: 12 };
-  const interval = data.length <= 7 ? 0 : data.length <= 31 ? 4 : 13;
+  const interval = data.length <= 7 ? 0 : bucket === "month" ? (data.length <= 12 ? 0 : 2) : data.length <= 31 ? 4 : bucket === "week" ? 7 : 13;
   // Whole-hour ticks for durations (0h, 2h, 4h…) instead of awkward fractions.
   let ticks: number[] | undefined;
   if (f === "duration") {
@@ -107,9 +111,11 @@ export function TrendChart({
             labelStyle={{ color: "var(--color-text)" }}
             labelFormatter={(_, payload) => {
               const date = payload?.[0]?.payload?.date as string | undefined;
-              return date
-                ? new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
-                : "";
+              if (!date) return "";
+              const d = new Date(`${date}T12:00:00Z`);
+              if (bucket === "month") return `${d.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })} (daily average)`;
+              if (bucket === "week") return `Week of ${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} (daily average)`;
+              return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
             }}
             formatter={(v, name) => [typeof v === "number" ? format(v, f, unit) : "Not logged", name]}
           />

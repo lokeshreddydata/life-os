@@ -7,3 +7,4 @@ export * from "./briefing";
 export * from "./trends";
 export * from "./vitals";
 export * from "./lifestyle";
+export * from "./analytics";

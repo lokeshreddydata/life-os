@@ -10,12 +10,10 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:e2e": "node e2e/smoke.mjs",
     "test:e2e:health": "node e2e/health.mjs",
-    "test:e2e:lifestyle": "node e2e/lifestyle.mjs"
+    "test:e2e:lifestyle": "node e2e/lifestyle.mjs",
+    "test:e2e:analytics": "node e2e/analytics.mjs"
   },
   "dependencies": {
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
     "@lifeos/business-logic": "workspace:*",
     "@lifeos/database": "workspace:*",
     "@lifeos/shared-ui": "workspace:*",
@@ -23,8 +21,12 @@
     "@lifeos/validation": "workspace:*",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
-    "recharts": "^3.2.0",
     "lucide-react": "^1.92.0",
+    "next": "16.5.1",
+    "pdf-lib": "^1.17.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "^3.2.0",
     "server-only": "^0.0.1"
   },
   "devDependencies": {
@@ -34,8 +36,8 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "playwright": "1.63.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
-    "playwright": "1.63.0"
+    "typescript": "^5"
   }
 }

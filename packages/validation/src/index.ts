@@ -258,3 +258,74 @@ export const journalSchema = z.object({
   mood: rating.nullable().optional(),
 });
 export type JournalInput = z.infer<typeof journalSchema>;
+
+// ---------------------------------------------------------------- health records
+
+export const RECORD_CATEGORIES = ["blood_test", "medical_report", "prescription", "scan", "other"] as const;
+export const RECORD_CATEGORY_LABELS: Record<(typeof RECORD_CATEGORIES)[number], string> = {
+  blood_test: "Blood test",
+  medical_report: "Medical report",
+  prescription: "Prescription",
+  scan: "Scan",
+  other: "Other",
+};
+export const RECORD_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "text/plain"] as const;
+export type RecordMimeType = (typeof RECORD_MIME_TYPES)[number];
+export const MAX_RECORD_BYTES = 25 * 1024 * 1024;
+
+export const recordSchema = z.object({
+  title: z.string().trim().min(1, "Give the record a title.").max(160),
+  category: z.enum(RECORD_CATEGORIES),
+  recordDate: isoDate.nullable().optional(),
+  tags: z
+    .array(z.string().trim().min(1).max(40, "Tags can be up to 40 characters."))
+    .max(20, "Up to 20 tags.")
+    .default([]),
+  notes: z.string().trim().max(2000, "Notes can be up to 2,000 characters.").nullable().optional(),
+});
+export type RecordInput = z.infer<typeof recordSchema>;
+
+/** "A, b ,, c" -> ["a", "b", "c"]: lower case (so search can match them exactly), de-duplicated. */
+export function parseTags(text: string): string[] {
+  return [...new Set(text.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean))];
+}
+
+/**
+ * The file type from its first bytes, so a renamed file can't pretend to be
+ * something else. Returns null when the content isn't an allowed type.
+ */
+export function sniffRecordMime(bytes: Uint8Array): RecordMimeType | null {
+  const at = (i: number, ...sig: number[]) => sig.every((b, k) => bytes[i + k] === b);
+  if (at(0, 0x25, 0x50, 0x44, 0x46, 0x2d)) return "application/pdf"; // %PDF-
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp"; // RIFF....WEBP
+  if (at(4, 0x66, 0x74, 0x79, 0x70)) {
+    const brand = String.fromCharCode(...bytes.slice(8, 12));
+    if (["heic", "heix", "hevc", "heim", "heis", "mif1", "msf1"].includes(brand)) return "image/heic";
+    return null;
+  }
+  // Plain text: valid UTF-8 without NUL or other binary control bytes.
+  if (!bytes.length) return null;
+  for (const b of bytes.slice(0, 4096)) if (b === 0 || (b < 0x09) || (b > 0x0d && b < 0x20 && b !== 0x1b)) return null;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(0, 4096));
+  } catch {
+    // A multi-byte character cut at 4096 bytes is fine; anything else is not text.
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes.slice(0, 4093));
+    } catch {
+      return null;
+    }
+  }
+  const head = new TextDecoder().decode(bytes.slice(0, 512)).trimStart().toLowerCase();
+  // HTML or SVG saved as .txt is refused, so nothing can run as a page.
+  if (head.startsWith("<!doctype") || head.startsWith("<html") || head.startsWith("<svg") || head.startsWith("<?xml")) return null;
+  return "text/plain";
+}
+
+/** A storage-safe file name: letters, digits, dot, dash, underscore; at most 100 characters. */
+export function safeFileName(name: string): string {
+  const base = name.normalize("NFKD").replace(/[^\w.\-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
+  return (base || "file").slice(-100);
+}

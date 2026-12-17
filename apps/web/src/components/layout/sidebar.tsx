@@ -25,6 +25,7 @@ export function Sidebar({ name, email }: { name: string; email: string | null })
   return (
     <aside
       className={cn(
+        "print:hidden",
         "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border bg-surface/60 backdrop-blur-xl transition-[width] duration-200 lg:flex",
         collapsed ? "w-[72px]" : "w-[248px]",
       )}
