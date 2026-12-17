@@ -168,7 +168,26 @@ Score = earned points / points of eligible categories × 100, or "not enough dat
 
 To run the AI tests locally: `node scripts/openai-stub.mjs` (port 8787), then `supabase functions serve --env-file <file>` with `OPENAI_API_KEY=stub-not-a-real-key` and `OPENAI_BASE_URL=http://<docker host IP>:8787/v1`. For integration tests also set `AI_STUB_LOG=/tmp/openai-stub.jsonl` and `SUPABASE_SERVICE_ROLE_KEY`.
 
+## Phase 6: reminders, notifications, Health Connect, security
+
+- Reminders: `reminders` rows (types morning routine, water, exercise, meal, evening habits, sleep, daily review, custom; days of the week; optional repeat every 15–720 minutes until an end time) plus each habit's reminder time. `notification_preferences` holds the on/off switch, quiet hours (both or neither, may cross midnight) and the daily maximum.
+- `planNotifications` (business-logic, unit tested) turns these into exact times for the next days in the user's timezone: weekdays respected, quiet hours skipped, at most N per day (earliest kept), habit reminders only on days the habit is scheduled and not already logged today, at most 60 in total.
+- Delivery: the Android app schedules **local** notifications with `expo-notifications` from that plan, rebuilding the schedule when the app opens or returns to the foreground and after every change. There is no push server and no device token is stored, so nothing leaves the phone to deliver a reminder. Changes made on the web reach the phone the next time the app opens. The web app shows the same plan as a preview and sends nothing.
+- Health Connect: `react-native-health-connect` (config plugin adds the read permissions and the permissions-rationale activity; `expo-build-properties` sets min SDK 26). Code lives in `apps/mobile/src/lib/health-connect.android.ts`; other platforms get a stub that reports "unsupported". Reading: the allowed types since the last sync minus 2 days (first sync: 30 days), from local midnight. `mapHealthConnect` (unit tested) turns records into rows: steps as one total per day whose id includes the total (a later, larger total is a new reading; the day uses its highest), sleep sessions (under 3 hours marked as naps), weight, resting heart rate and exercise sessions; implausible values are dropped. `import_health_connect(...)` (SQL, runs as the user) refuses unless the integration is connected, inserts with `source = 'health_connect'`, skips ids it already has and records the sync time.
+- Security: see [security-review.md](security-review.md). The web app now sends a nonce-based Content Security Policy from `proxy.ts` (`src/lib/csp.ts`); the root layout reads the nonce for its theme script.
+
+### Verification done in Phase 6
+
+| Check | Result |
+| --- | --- |
+| Unit tests (9 new: quiet hours across midnight, repeats, weekdays, daily limit, habit schedule and logged-today skip, timezone conversion, Health Connect mapping incl. per-day step totals and dropped records) | ✅ |
+| pgTAP (14 new: import refused without consent, duplicates skipped, history kept, other user isolated, reminder and quiet-hour rules, RLS on every table) | ✅ |
+| Integration tests (2 new: reminders/prefs/plan against the live database, Health Connect connect → import → re-import → disconnect → delete imported only) | ✅ |
+| Web browser test `e2e/reminders.mjs` (CSP + headers, quiet-hours validation, repeating reminder, plan honours quiet hours and limit, toggle and delete, habit reminder, no CSP violations on main pages, phone layout) | ✅ |
+| Phase 1–5 browser tests, typecheck, lint, web build | ✅ |
+| Mobile: typecheck, Android bundle export, `expo prebuild` manifest (Health Connect read permissions, rationale activity, POST_NOTIFICATIONS, min SDK 26), Reminders and Health Connect screens driven in the web build | ✅ |
+| Notifications firing and Health Connect permission/sync on a real Android phone | ❌ not available in the build environment |
+
 ## Remaining work by phase
 
-- **Phase 6**: Expo Notifications (local schedules from `reminders`, push tokens), quiet hours, Android Health Connect sync (opt-in, via `user_integrations`; needs a dev build and a real device), security review (rate limit audit, CSP), performance, optional scheduled briefings with a push notification.
-- **Phase 7**: Hosted Supabase project + `supabase db push`, Vercel deploy, EAS production Android build and store listing.
+- **Phase 7**: Hosted Supabase project + `supabase db push`, Vercel deploy, EAS production Android build and store listing (Health Connect needs a Play Console health-apps declaration), testing on a real phone, the open items in [security-review.md](security-review.md).

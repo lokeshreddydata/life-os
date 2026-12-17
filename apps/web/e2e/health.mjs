@@ -184,6 +184,8 @@ step("body: waist trend (-2.5 cm), body-fat range validation");
 // 9. Hub now filled; sidebar highlights; dark + mobile render.
 await page.goto(`${BASE}/health?range=30`);
 await page.getByText("Average over 1 logged night", { exact: true }).waitFor({ timeout: 8000 }).catch(async (e) => { await shot("p2-debug-hub"); throw e; });
+// Charts are drawn in the browser after they measure their container, so wait for them.
+await page.waitForFunction(() => document.querySelectorAll(".recharts-surface").length === 7, null, { timeout: 10000 }).catch(() => undefined);
 assert.equal(await page.locator(".recharts-surface").count(), 7, "seven charts on the hub");
 await shot("p2-06-hub-filled");
 await page.evaluate(() => {
