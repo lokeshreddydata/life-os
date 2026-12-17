@@ -119,6 +119,6 @@ pnpm --filter @lifeos/web test:e2e:reminders # Phase 6 reminders, quiet hours, H
 | 4 | Analytics (7d → 1y, custom), weekly/monthly reports, PDF/CSV export, health records | ✅ done (Health Connect moved to 6) |
 | 5 | AI chat (web + mobile), conversation history, daily/weekly briefings, date-range questions | ✅ done (real OpenAI untested) |
 | 6 | Reminders and notifications, Health Connect, security review | ✅ done (Android device untested) |
-| 7 | Android release build (EAS), Vercel deploy | configs ready |
+| 7 | CI, deploy workflows (Supabase, Android), Vercel setup, deployment guide | ✅ ready; needs your accounts ([docs/deploy.md](docs/deploy.md)) |
 
-See [docs/architecture.md](docs/architecture.md) for details and the remaining-work list.
+See [docs/architecture.md](docs/architecture.md) for details and the remaining-work list, and [docs/deploy.md](docs/deploy.md) to put LIFEOS online.

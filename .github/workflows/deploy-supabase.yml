@@ -1,0 +1,59 @@
+# Deploys the database migrations and Edge Functions to the hosted Supabase
+# project. Run it by hand (Actions > Deploy Supabase > Run workflow) after
+# merging to main. Needs these repository secrets (see docs/deploy.md):
+#   SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_DB_PASSWORD,
+#   LIFEOS_ALLOWED_ORIGINS, and optionally OPENAI_API_KEY / OPENAI_MODEL.
+name: Deploy Supabase
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only show which migrations would run"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Check secrets
+        run: |
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD PROJECT_REF; do
+            [ -n "${!v}" ] || { echo "::error::Missing secret for $v (see docs/deploy.md)"; exit 1; }
+          done
+      - run: supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+      - name: Migrations (dry run)
+        if: inputs.dry_run
+        run: supabase db push --dry-run --password "$SUPABASE_DB_PASSWORD"
+      - name: Migrations
+        if: ${{ !inputs.dry_run }}
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+      - name: Function secrets
+        if: ${{ !inputs.dry_run }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          LIFEOS_ALLOWED_ORIGINS: ${{ secrets.LIFEOS_ALLOWED_ORIGINS }}
+        run: |
+          [ -n "$LIFEOS_ALLOWED_ORIGINS" ] || { echo "::error::Set LIFEOS_ALLOWED_ORIGINS to the web app's URL"; exit 1; }
+          args=("LIFEOS_ALLOWED_ORIGINS=$LIFEOS_ALLOWED_ORIGINS")
+          [ -n "$OPENAI_API_KEY" ] && args+=("OPENAI_API_KEY=$OPENAI_API_KEY")
+          [ -n "$OPENAI_MODEL" ] && args+=("OPENAI_MODEL=$OPENAI_MODEL")
+          supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"
+      - name: Edge Functions
+        if: ${{ !inputs.dry_run }}
+        run: supabase functions deploy --project-ref "$PROJECT_REF"

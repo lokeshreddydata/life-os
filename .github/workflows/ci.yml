@@ -1,0 +1,122 @@
+# Runs every check on each pull request and on main: typecheck, lint, unit
+# tests, then the database (pgTAP), live integration tests and the browser
+# tests against a local Supabase started in Docker. No secrets are needed:
+# the AI tests use scripts/openai-stub.mjs instead of OpenAI.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, lint, unit tests, web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Web production build
+        run: pnpm build:web
+        env:
+          # Build-time placeholders only; the real values are set in Vercel.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: build-placeholder
+      - name: Android JavaScript bundle
+        working-directory: apps/mobile
+        run: npx expo export -p android --output-dir /tmp/android-export
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: build-placeholder
+
+  live:
+    name: Database, integration and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: pnpm install --frozen-lockfile
+      - name: Start Supabase
+        run: supabase start -x imgproxy,vector,logflare,supavisor,realtime,studio
+      - name: Database tests (pgTAP)
+        run: supabase test db
+      - name: Environment for the app and tests
+        run: |
+          supabase status -o env > /tmp/sb.env
+          val() { grep "^$1=" /tmp/sb.env | cut -d= -f2- | tr -d '"'; }
+          {
+            echo "SUPABASE_URL=$(val API_URL)"
+            echo "SUPABASE_ANON_KEY=$(val ANON_KEY)"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$(val SERVICE_ROLE_KEY)"
+            echo "AI_STUB_LOG=/tmp/openai-stub.jsonl"
+          } >> "$GITHUB_ENV"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$(val API_URL)"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(val ANON_KEY)"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+          } > apps/web/.env.local
+          # The Edge Functions run in Docker and reach the OpenAI stand-in on the host.
+          gateway=$(docker network inspect supabase_network_lifeos -f '{{(index .IPAM.Config 0).Gateway}}')
+          printf 'OPENAI_API_KEY=stub-not-a-real-key\nOPENAI_BASE_URL=http://%s:8787/v1\n' "$gateway" > /tmp/fn.env
+      - name: Start the OpenAI stand-in and Edge Functions
+        run: |
+          nohup node scripts/openai-stub.mjs > /tmp/stub.log 2>&1 &
+          nohup supabase functions serve --env-file /tmp/fn.env > /tmp/functions.log 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "$SUPABASE_URL/functions/v1/ai-assistant" || true)
+            [ "$code" = "200" ] && break; sleep 2
+          done
+      - name: Integration tests
+        run: pnpm test:integration
+      - name: Build and start the web app
+        run: |
+          pnpm build:web
+          nohup pnpm --filter @lifeos/web start -p 3000 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf -o /dev/null http://localhost:3000/login && break; sleep 2; done
+      - name: Install Chromium for the browser tests
+        working-directory: apps/web
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        working-directory: apps/web
+        env:
+          SCREENSHOT_DIR: /tmp/screens
+        run: |
+          for t in smoke health lifestyle analytics ai reminders; do
+            echo "::group::$t"; node "e2e/$t.mjs"; echo "::endgroup::"
+          done
+      - name: Logs and screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs
+          path: |
+            /tmp/web.log
+            /tmp/functions.log
+            /tmp/stub.log
+            /tmp/screens
+          if-no-files-found: ignore

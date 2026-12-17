@@ -1,0 +1,52 @@
+# Starts an Android build on Expo's build service (EAS). Run it by hand
+# (Actions > Android build > Run workflow). "preview" makes an installable
+# APK for testing on a phone; "production" makes the Play Store bundle.
+# Needs repository secrets EXPO_TOKEN and EAS_PROJECT_ID, and the
+# EXPO_PUBLIC_* variables set in the EAS project's environments (docs/deploy.md).
+name: Android build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Build profile"
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check secrets
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Missing secret EXPO_TOKEN (see docs/deploy.md)"; exit 1; }
+          [ -n "$EAS_PROJECT_ID" ] || { echo "::error::Missing secret EAS_PROJECT_ID (see docs/deploy.md)"; exit 1; }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build on EAS
+        working-directory: apps/mobile
+        env:
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+          # Upload the working tree (with the patched app.json); .gitignore still applies.
+          EAS_NO_VCS: "1"
+        run: |
+          # The build server reads app.json, so put the project id there for this build only.
+          node -e 'const f="app.json";const j=require("./"+f);j.expo.extra={...j.expo.extra,eas:{projectId:process.env.EAS_PROJECT_ID}};require("fs").writeFileSync(f,JSON.stringify(j,null,2))'
+          eas build --platform android --profile "${{ inputs.profile }}" --non-interactive --no-wait
