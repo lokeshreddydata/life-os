@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as v from "../src";
 import { habitSchema, onboardingSchema, signUpSchema, sleepLogSchema, fieldErrors, scoreWeightsSchema } from "../src";
 
 describe("validation", () => {
@@ -40,5 +41,23 @@ describe("vitals and body schemas", async () => {
     expect(bodyMeasurementSchema.safeParse({ type: "waist_cm", value: 82, logDate: "2026-12-15" }).success).toBe(true);
     expect(bodyMeasurementSchema.safeParse({ type: "body_fat_pct", value: 90, logDate: "2026-12-15" }).success).toBe(false);
     expect(bodyMeasurementSchema.safeParse({ type: "shoe_size", value: 9, logDate: "2026-12-15" }).success).toBe(false);
+  });
+});
+
+describe("phase 3 schemas", () => {
+  it("meal calories optional, never coerced to zero", () => {
+    const r = v.mealSchema.parse({ mealType: "lunch", description: "Dal", calories: null, proteinG: null, logDate: "2026-12-01" });
+    expect(r.calories).toBeNull();
+    expect(v.mealSchema.safeParse({ mealType: "lunch", description: "", logDate: "2026-12-01" }).success).toBe(false);
+  });
+  it("reduce trackers need a daily limit", () => {
+    const base = { name: "Phone", category: "screen_time", unit: "min", startedOn: "2026-12-01" };
+    expect(v.disciplineTrackerSchema.safeParse({ ...base, goalMode: "reduce", dailyLimit: null }).success).toBe(false);
+    expect(v.disciplineTrackerSchema.safeParse({ ...base, goalMode: "reduce", dailyLimit: 60 }).success).toBe(true);
+    expect(v.disciplineTrackerSchema.safeParse({ ...base, goalMode: "abstain", dailyLimit: null }).success).toBe(true);
+  });
+  it("journal entries need text", () => {
+    expect(v.journalSchema.safeParse({ kind: "journal", entryDate: "2026-12-01", body: "  " }).success).toBe(false);
+    expect(v.journalSchema.safeParse({ kind: "gratitude", entryDate: "2026-12-01", body: "Sun" }).success).toBe(true);
   });
 });

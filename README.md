@@ -4,7 +4,7 @@
 
 LIFEOS is a private, AI-ready personal operating system for habits, health, sleep, nutrition, mental wellness and goals. One Supabase backend serves a Next.js web app and an Expo (React Native) Android app.
 
-> Status: **Phase 1 complete** (setup, architecture, database, auth, design system) plus the first functional dashboard. See [Roadmap](#roadmap) for what is next.
+> Status: **Phases 1–3 complete**: setup, auth, database, design system, dashboard, habits, health tracking, nutrition, discipline trackers, goals and journal. See [Roadmap](#roadmap) for what is next.
 
 ## Monorepo layout
 
@@ -81,6 +81,7 @@ SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=... pnpm test:integration 
 pnpm typecheck && pnpm lint
 pnpm --filter @lifeos/web test:e2e          # browser smoke test against a running web app (CHROME_PATH optional)
 pnpm --filter @lifeos/web test:e2e:health   # Phase 2 health screens browser test
+pnpm --filter @lifeos/web test:e2e:lifestyle # Phase 3 nutrition/discipline/goals/journal browser test
 ```
 
 ## What works today
@@ -90,8 +91,12 @@ pnpm --filter @lifeos/web test:e2e:health   # Phase 2 health screens browser tes
 - **Home dashboard**: greeting by local time, date, rule-based daily briefing, daily LIFEOS score with category breakdown and explanation, habit completion %, weight (+change), BMI (screening disclaimer), water, sleep, steps, exercise, mood, today's habits with Done/Partly/Skip/N/A and streaks, quick logging, today's goals/tasks, weekly performance chart. Empty states for new accounts. Every number comes from the database.
 - **Habits**: create, edit, archive/restore, delete; daily / specific weekdays / N times per week / every N days; categories; reminder time (stored; push delivery in Phase 6); streaks; 30-day history and completion rate; duplicate protection.
 - **Health** (web + mobile): Health hub plus Sleep, Hydration, Weight, Activity, Vitals (blood pressure, resting heart rate, with safety prompts for very high readings), Body measurements and Mental wellness screens with 7/30/90-day charts, averages from logged days only, target counts, sleep timing and consistency, weight change and 7-day average, mood/energy/stress trends, backdated entries (up to a year), and delete for any entry.
+- **Nutrition** (web + mobile): log meals with optional calories and macros, today's totals against targets (unknown calories are shown as unknown, not zero), 7-day calorie chart, delete.
+- **Discipline** (web + mobile): trackers to stop, cut down or just track (screen time, alcohol, smoking, cannabis, other habits), streaks, good days, 30-day chart, setbacks recorded without shame, safety notes without withdrawal advice, pause/delete.
+- **Goals** (web + mobile): weekly, monthly or long-term goals linked to habits, progress you set yourself with a suggestion from linked habits, complete/pause, delete.
+- **Journal** (web + mobile): private journal and gratitude entries, search, edit (web), writing streak.
 - **Settings** (web): profile, units, timezone, theme, targets, score weights, AI consent, JSON data export, account deletion.
-- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (calls the Edge Function), Profile (privacy, sign out, delete account). Light and dark follow the device.
+- **Mobile**: Home, Habits (+ form), Health (sleep, water, weight, mood, activity, vitals and body with charts and history), AI (calls the Edge Function), Nutrition, Discipline, Goals and Journal screens, Profile (privacy, sign out, delete account). Light and dark follow the device.
 - **Edge Functions**: `export-data`, `delete-account`, `ai-assistant` (consent check, per-user rate limits, data minimisation, urgent-symptom escalation, structured JSON). AI needs `OPENAI_API_KEY`; without it the function returns a clear 503.
 
 ## Roadmap
@@ -100,7 +105,7 @@ pnpm --filter @lifeos/web test:e2e:health   # Phase 2 health screens browser tes
 | --- | --- | --- |
 | 1 | Setup, architecture, auth, database, design system | ✅ done |
 | 2 | Dashboard, habits, Sleep/Hydration/Weight/Mood/Activity/Vitals/Body screens with charts | ✅ done |
-| 3 | Nutrition, workouts, discipline trackers, goals | tables ready |
+| 3 | Nutrition, discipline trackers, goals with linked habits, journal & gratitude (workouts on the Activity screen) | ✅ done |
 | 4 | Analytics (7d → 1y, custom), reports, Health Connect | tables ready |
 | 5 | AI assistant UI on web, daily/weekly AI briefings | function ready |
 | 6 | Push notifications, security testing, optimisation | reminders table ready |

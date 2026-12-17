@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import { formatDuration } from "@lifeos/business-logic";
 
-export type ValueFormat = "duration" | "decimal1" | "integer" | "rating";
+export type ValueFormat = "duration" | "decimal1" | "integer" | "rating" | "number";
 
 export interface ChartPoint {
   date: string;
@@ -25,6 +25,7 @@ function format(v: number, f: ValueFormat, unit?: string): string {
   if (f === "duration") return formatDuration(Math.round(v));
   if (f === "decimal1") return `${v.toFixed(1)}${unit ? ` ${unit}` : ""}`;
   if (f === "rating") return `${v.toFixed(1)}/5`;
+  if (f === "number") return `${Number.isInteger(v) ? v : v.toFixed(1)}${unit ? ` ${unit}` : ""}`;
   return `${Math.round(v).toLocaleString()}${unit ? ` ${unit}` : ""}`;
 }
 

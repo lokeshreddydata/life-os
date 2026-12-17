@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Switch, Text, View } from "react-native";
+import { Alert, Pressable, Switch, Text, View } from "react-native";
+import { router } from "expo-router";
 import { formatDuration, formatHeight, formatVolume } from "@lifeos/business-logic";
 import { updateProfile } from "@lifeos/database";
 import { Banner, Button, Card, H1, H2, Input, Muted, Screen } from "@/components/ui";
@@ -47,6 +48,23 @@ export default function Profile() {
         <Muted>{session?.user.email ?? ""}</Muted>
       </View>
       <Banner message={error} />
+      <Card className="gap-1">
+        <H2>Lifestyle</H2>
+        {[
+          { href: "/nutrition", label: "Nutrition", sub: "Meals, calories and protein" },
+          { href: "/discipline", label: "Discipline", sub: "Cut down or stop, with streaks" },
+          { href: "/goals", label: "Goals", sub: "Goals with linked habits" },
+          { href: "/journal", label: "Journal", sub: "Private reflection and gratitude" },
+        ].map((l) => (
+          <Pressable key={l.href} accessibilityRole="link" onPress={() => router.push(l.href as never)} className="flex-row items-center justify-between border-b border-border py-2.5 active:opacity-70">
+            <View>
+              <Text className="text-[15px] font-medium text-text">{l.label}</Text>
+              <Text className="text-caption text-text-muted">{l.sub}</Text>
+            </View>
+            <Text className="text-text-subtle">›</Text>
+          </Pressable>
+        ))}
+      </Card>
       <Card>
         <H2>Profile & targets</H2>
         <Row label="Units" value={units === "metric" ? "Metric" : "Imperial"} />

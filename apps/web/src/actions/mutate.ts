@@ -7,7 +7,7 @@ import type { ActionState } from "./types";
 
 export type MutationContext = Awaited<ReturnType<typeof requireProfile>> & { today: string };
 
-const PATHS = ["/dashboard", "/habits", "/health", "/health/sleep", "/health/hydration", "/health/weight", "/health/activity", "/health/vitals", "/health/body", "/mind"];
+const PATHS = ["/dashboard", "/habits", "/health", "/health/sleep", "/health/hydration", "/health/weight", "/health/activity", "/health/vitals", "/health/body", "/mind", "/nutrition", "/discipline", "/goals", "/journal"];
 
 /**
  * Runs a mutation as the signed-in user, then refreshes the daily summary for
